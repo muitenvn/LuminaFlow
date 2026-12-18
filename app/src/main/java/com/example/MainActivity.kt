@@ -17,11 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Water
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Water
 import androidx.compose.material3.Icon
@@ -57,14 +57,14 @@ import com.example.ui.components.FullscreenPreviewDialog
 import com.example.ui.screens.AmbientEffectsScreen
 import com.example.ui.screens.LivingWorldScreen
 import com.example.ui.screens.SetupSettingsScreen
-import com.example.ui.screens.WeatherSyncScreen
+import com.example.ui.screens.TouchEffectsScreen
 import com.example.ui.stringsFor
 import com.example.ui.theme.LuminaFlowTheme
 
 private enum class MainTab {
   LIVING,
   AMBIENT,
-  WEATHER,
+  TOUCH,
   SETUP,
 }
 
@@ -107,7 +107,6 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
   if (showFullscreen) {
     FullscreenPreviewDialog(
       config = uiState.config,
-      weather = uiState.effectiveWeather,
       strings = strings,
       isScreensaverPreview = fullscreenWithClock,
       onDismiss = { showFullscreen = false },
@@ -232,17 +231,17 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
                   viewModel.openLiveWallpaperSetter(context, strings.wallpaperIntentFallback)
                 },
               )
-            MainTab.WEATHER ->
-              WeatherSyncScreen(
+            MainTab.TOUCH ->
+              TouchEffectsScreen(
                 uiState = uiState,
                 strings = strings,
-                onSetWeatherSource = viewModel::setWeatherSource,
-                onSelectManualWeather = viewModel::setManualWeather,
-                onToggleWeatherOverlay = viewModel::setLiveWeatherOverlay,
-                onToggleTouchWeatherReveal = viewModel::setTouchWeatherReveal,
-                onSelectCity = viewModel::setSelectedCity,
-                onRefreshWeather = viewModel::refreshLiveWeather,
-                onLocationDenied = { viewModel.showMessage(strings.locationDeniedHint) },
+                onSelectTouchStyle = viewModel::selectTouchStyle,
+                onToggleSwipeTrail = viewModel::setSwipeTrailEnabled,
+                onIntensityChange = viewModel::setTouchIntensity,
+                onOpenFullscreen = {
+                  fullscreenWithClock = false
+                  showFullscreen = true
+                },
               )
             MainTab.SETUP ->
               SetupSettingsScreen(
@@ -274,7 +273,7 @@ private fun tabLabel(tab: MainTab, strings: AppStrings): String =
   when (tab) {
     MainTab.LIVING -> strings.navLiving
     MainTab.AMBIENT -> strings.navAmbient
-    MainTab.WEATHER -> strings.navWeather
+    MainTab.TOUCH -> strings.navTouch
     MainTab.SETUP -> strings.navSetup
   }
 
@@ -282,6 +281,6 @@ private fun tabIcon(tab: MainTab, selected: Boolean): ImageVector =
   when (tab) {
     MainTab.LIVING -> if (selected) Icons.Rounded.Water else Icons.Outlined.Water
     MainTab.AMBIENT -> if (selected) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome
-    MainTab.WEATHER -> if (selected) Icons.Rounded.Cloud else Icons.Outlined.Cloud
+    MainTab.TOUCH -> if (selected) Icons.Rounded.TouchApp else Icons.Outlined.TouchApp
     MainTab.SETUP -> if (selected) Icons.Rounded.Tune else Icons.Outlined.Tune
   }

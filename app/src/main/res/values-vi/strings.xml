@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">LuminaFlow</string>
     <string name="wallpaper_label">LuminaFlow Hình nền động</string>
-    <string name="wallpaper_description">Hình nền động tương tác với cá Koi bơi lội, sinh vật chuyển động, sóng nước, hạt sáng và hiệu ứng thời tiết mưa rơi trực tiếp.</string>
+    <string name="wallpaper_description">Hình nền động và màn hình chờ tương tác với cá Koi bơi lội, sinh vật chuyển động, phố đêm 2.5D, sóng nước và hiệu ứng chạm/vuốt rực rỡ.</string>
     <string name="dream_label">LuminaFlow Màn hình chờ</string>
 </resources>

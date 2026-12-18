@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">LuminaFlow</string>
     <string name="wallpaper_label">LuminaFlow Live</string>
-    <string name="wallpaper_description">Interactive live wallpaper with koi pond, flying creatures, rainy stroll, water ripples, particles, and live weather sync.</string>
+    <string name="wallpaper_description">Interactive live wallpaper and screensaver with koi pond, flying creatures, evening promenade, water ripples, particles, and responsive touch/swipe trails.</string>
     <string name="dream_label">LuminaFlow Screensaver</string>
 </resources>

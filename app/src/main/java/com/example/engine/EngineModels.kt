@@ -8,26 +8,40 @@ internal data class WaterRipple(
   var alpha: Float,
   var speed: Float,
   var strokeWidth: Float = 3f,
-  var isRainRipple: Boolean = false,
+  var isFootstepRipple: Boolean = false,
+  var isSwimWake: Boolean = false,
 )
 
-internal data class RainDrop(
+internal data class SwipeTrailPoint(
   var x: Float,
   var y: Float,
-  var length: Float,
-  var speed: Float,
-  var alpha: Float,
-  var thickness: Float,
+  var age: Float,
+  var maxAge: Float,
+  var width: Float,
+  var hueSlot: Int,
 )
 
-internal data class RainSplash(
+internal data class TouchBurstSpark(
   var x: Float,
   var y: Float,
   var vx: Float,
   var vy: Float,
-  var life: Float,
-  var maxLife: Float,
   var radius: Float,
+  var age: Float,
+  var maxAge: Float,
+  var hueSlot: Int,
+)
+
+internal data class FloatingLantern(
+  var x: Float,
+  var y: Float,
+  var vx: Float,
+  var vy: Float,
+  var radius: Float,
+  var age: Float,
+  var maxAge: Float,
+  var swayPhase: Float,
+  var hueSlot: Int,
 )
 
 internal data class AmbientParticle(
@@ -54,6 +68,26 @@ internal data class KoiFish(
   var secondaryColor: Int,
   var patternSeed: Int,
   var burstTimer: Float = 0f,
+  var wakeTimer: Float = 0f,
+)
+
+internal data class PondPebble(
+  var x: Float,
+  var y: Float,
+  var rx: Float,
+  var ry: Float,
+  var rotation: Float,
+  var shade: Int,
+)
+
+internal data class PondBubble(
+  var x: Float,
+  var y: Float,
+  var radius: Float,
+  var vy: Float,
+  var life: Float,
+  var maxLife: Float,
+  var wobblePhase: Float,
 )
 
 internal data class LilyPad(
@@ -71,12 +105,25 @@ internal data class SkyCreature(
   var y: Float,
   var vx: Float,
   var vy: Float,
+  var zDepth: Float,
   var size: Float,
   var wingPhase: Float,
   var wingSpeed: Float,
   var isButterfly: Boolean,
   var colorIndex: Int,
   var scatterTimer: Float = 0f,
+  var trailTimer: Float = 0f,
+)
+
+internal data class SkySparkle(
+  var x: Float,
+  var y: Float,
+  var vx: Float,
+  var vy: Float,
+  var radius: Float,
+  var life: Float,
+  var maxLife: Float,
+  var color: Int,
 )
 
 internal data class WalkerPerson(
@@ -87,15 +134,9 @@ internal data class WalkerPerson(
   var speed: Float,
   var walkPhase: Float,
   var scale: Float,
-  var umbrellaColor: Int,
+  var lanternColor: Int,
   var coatColor: Int,
   var scarfColor: Int,
   var styleVariant: Int,
-)
-
-internal data class TouchWeatherCallout(
-  var x: Float,
-  var y: Float,
-  var age: Float,
-  var duration: Float = 2.7f,
+  var lastStepIndex: Int = 0,
 )

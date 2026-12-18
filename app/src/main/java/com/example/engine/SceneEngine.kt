@@ -2,21 +2,21 @@ package com.example.engine
 
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
+import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
+import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
-import com.example.model.WeatherCondition
-import com.example.model.WeatherSnapshot
-import com.example.model.WeatherSourceMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 
 class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
@@ -24,27 +24,26 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
   private val ambientRenderer = AmbientEffectsRenderer()
 
   private val ripples = mutableListOf<WaterRipple>()
-  private val rainDrops = mutableListOf<RainDrop>()
-  private val splashes = mutableListOf<RainSplash>()
-  private var touchCallout: TouchWeatherCallout? = null
+  private val swipeTrail = mutableListOf<SwipeTrailPoint>()
+  private val burstSparks = mutableListOf<TouchBurstSpark>()
+  private val lanterns = mutableListOf<FloatingLantern>()
 
   private val rng = Random(2026)
   private var timeSec = 0f
-  private var lightningFlash = 0f
-  private var nextThunderTimer = 4.5f
   private var parallaxOffsetX = 0f
+  private var activePointerX = -1f
+  private var activePointerY = -1f
+  private var pointerHoldTimer = 0f
+  private var hueCounter = 0
 
   private val uiFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
   private val uiStrokePaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
       strokeCap = Paint.Cap.ROUND
+      strokeJoin = Paint.Join.ROUND
     }
-  private val textPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.WHITE
-      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
+  private val ribbonPath = Path()
   private val subTextPaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = Color.argb(215, 220, 240, 232)
@@ -56,13 +55,6 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
       textAlign = Paint.Align.CENTER
       typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     }
-  private val rainPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      style = Paint.Style.STROKE
-      strokeCap = Paint.Cap.ROUND
-    }
-  private val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-  private val lightningPath = Path()
 
   private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
   private val dateFormatVi = SimpleDateFormat("EEEE, dd/MM", Locale("vi", "VN"))
@@ -73,56 +65,94 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
   }
 
   fun onTap(x: Float, y: Float, config: WallpaperConfig) {
-    // Primary touch ripple + harmonic echo
-    ripples.add(
-      WaterRipple(
-        x = x,
-        y = y,
-        radius = 8f,
-        maxRadius = 240f,
-        alpha = 0.95f,
-        speed = 230f * config.speed,
-        strokeWidth = 3.5f,
-      )
-    )
-    ripples.add(
-      WaterRipple(
-        x = x,
-        y = y,
-        radius = 2f,
-        maxRadius = 155f,
-        alpha = 0.65f,
-        speed = 175f * config.speed,
-        strokeWidth = 2.0f,
-      )
-    )
-    if (ripples.size > 38) {
-      ripples.removeAt(0)
+    activePointerX = x
+    activePointerY = y
+    pointerHoldTimer = 0.65f
+    val intensity = config.touchIntensity
+
+    when (config.touchStyle) {
+      TouchInteractionStyle.RIPPLE_BLOOM -> {
+        spawnRipplePair(x, y, config.speed, intensity)
+        spawnRadialSparks(x, y, (14 * intensity).toInt().coerceIn(6, 22), intensity)
+      }
+      TouchInteractionStyle.AURORA_RIBBON -> {
+        spawnRipplePair(x, y, config.speed, intensity * 0.85f)
+        if (config.swipeTrailEnabled) {
+          addSwipePoint(x, y, 24f * intensity)
+        }
+        spawnRadialSparks(x, y, (10 * intensity).toInt().coerceIn(5, 16), intensity)
+      }
+      TouchInteractionStyle.STARDUST_ATTRACTOR -> {
+        spawnRipplePair(x, y, config.speed, intensity * 0.9f)
+        spawnInwardSparks(x, y, (12 * intensity).toInt().coerceIn(6, 18), intensity)
+      }
+      TouchInteractionStyle.FLOATING_LANTERN -> {
+        spawnRipplePair(x, y, config.speed, intensity * 0.7f)
+        spawnLantern(x, y, intensity)
+        spawnRadialSparks(x, y, (8 * intensity).toInt().coerceIn(4, 14), intensity * 0.8f)
+      }
     }
 
-    livingRenderer.onTap(x, y)
+    livingRenderer.onTap(x, y, config.touchStyle)
+    ambientRenderer.onTapOrDrag(x, y)
+  }
+
+  fun onDrag(x: Float, y: Float, config: WallpaperConfig) {
+    activePointerX = x
+    activePointerY = y
+    pointerHoldTimer = 0.35f
+    val intensity = config.touchIntensity
+
+    livingRenderer.onDrag(x, y, config.touchStyle)
     ambientRenderer.onTapOrDrag(x, y)
 
-    if (config.touchWeatherRevealEnabled) {
-      touchCallout = TouchWeatherCallout(x = x, y = y, age = 0f)
+    when (config.touchStyle) {
+      TouchInteractionStyle.RIPPLE_BLOOM -> {
+        if (ripples.size < 40 && rng.nextFloat() < 0.36f) {
+          ripples.add(
+            WaterRipple(
+              x = x,
+              y = y,
+              radius = 6f,
+              maxRadius = 125f * intensity,
+              alpha = 0.65f,
+              speed = 185f * config.speed,
+              strokeWidth = 2.4f,
+            )
+          )
+        }
+        if (rng.nextFloat() < 0.45f) {
+          spawnRadialSparks(x, y, 2, intensity * 0.7f)
+        }
+      }
+      TouchInteractionStyle.AURORA_RIBBON -> {
+        if (config.swipeTrailEnabled) {
+          addSwipePoint(x, y, 20f * intensity)
+        }
+        if (rng.nextFloat() < 0.55f) {
+          spawnRadialSparks(x, y, 2, intensity * 0.65f)
+        }
+      }
+      TouchInteractionStyle.STARDUST_ATTRACTOR -> {
+        if (rng.nextFloat() < 0.45f) {
+          spawnInwardSparks(x, y, 2, intensity)
+        }
+      }
+      TouchInteractionStyle.FLOATING_LANTERN -> {
+        if (config.swipeTrailEnabled) {
+          addSwipePoint(x, y, 13f * intensity)
+        }
+        if (rng.nextFloat() < 0.14f) {
+          spawnLantern(x, y, intensity * 0.85f)
+        } else if (rng.nextFloat() < 0.55f) {
+          spawnRadialSparks(x, y, 2, intensity * 0.6f)
+        }
+      }
     }
   }
 
-  fun onDrag(x: Float, y: Float) {
-    ambientRenderer.onTapOrDrag(x, y)
-    if (ripples.size < 28 && rng.nextFloat() < 0.25f) {
-      ripples.add(
-        WaterRipple(
-          x = x,
-          y = y,
-          radius = 6f,
-          maxRadius = 120f,
-          alpha = 0.55f,
-          speed = 180f,
-          strokeWidth = 2.2f,
-        )
-      )
-    }
+  fun onPointerUp() {
+    pointerHoldTimer = 0f
   }
 
   fun renderFrame(
@@ -131,53 +161,37 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     height: Float,
     dtSeconds: Float,
     config: WallpaperConfig,
-    liveWeather: WeatherSnapshot,
   ) {
     if (width <= 0f || height <= 0f) return
     val dt = dtSeconds.coerceIn(0.001f, 0.05f)
     timeSec += dt
 
-    val effectiveWeather = resolveEffectiveWeather(config, liveWeather)
-    val showWeather = config.liveWeatherOverlayEnabled
+    if (pointerHoldTimer > 0f) {
+      pointerHoldTimer = (pointerHoldTimer - dt).coerceAtLeast(0f)
+    }
 
     livingRenderer.ensurePopulated(width, height, config.density)
     ambientRenderer.ensurePopulated(width, height, config.density)
 
     updateRipples(dt)
-    updateWeatherSystem(dt, width, height, config, effectiveWeather.condition, showWeather)
+    updateInteractiveLayers(dt, config)
 
-    touchCallout?.let {
-      it.age += dt
-      if (it.age >= it.duration) {
-        touchCallout = null
-      }
-    }
-
-    // Slight parallax translation for launcher home screen swipes
     val shiftX = (parallaxOffsetX - 0.5f) * -28f
     canvas.save()
     canvas.translate(shiftX, 0f)
 
     when (config.scene) {
       SceneType.KOI_POND -> {
-        livingRenderer.updateKoiPond(dt, width, height, config)
+        livingRenderer.updateKoiPond(dt, width, height, config, ripples)
         livingRenderer.drawKoiPond(canvas, width, height, timeSec, config.palette, ripples)
       }
       SceneType.SKY_FLOCK -> {
-        livingRenderer.updateSkyFlock(dt, width, height, config, showWeather && effectiveWeather.isRaining)
+        livingRenderer.updateSkyFlock(dt, width, height, config)
         livingRenderer.drawSkyFlock(canvas, width, height, timeSec, config.palette, ripples)
       }
-      SceneType.RAINY_STROLL -> {
-        livingRenderer.updateRainyStroll(dt, width, config)
-        livingRenderer.drawRainyStroll(
-          canvas,
-          width,
-          height,
-          timeSec,
-          config.palette,
-          showWeather && effectiveWeather.isRaining,
-          ripples,
-        )
+      SceneType.EVENING_STROLL -> {
+        livingRenderer.updateEveningStroll(dt, width, height, config, ripples)
+        livingRenderer.drawEveningStroll(canvas, width, height, timeSec, config.palette, ripples)
       }
       SceneType.WATER_RIPPLE -> {
         ambientRenderer.drawWaterRipple(canvas, width, height, timeSec, config, ripples)
@@ -191,51 +205,123 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
       }
     }
 
+    // Draw interactive touch/swipe magic above the scene
+    drawInteractiveMagic(canvas, config.palette, config.touchStyle)
+
     canvas.restore()
 
-    // Live weather overlay (clouds, rain drops, splashes, thunder flash)
-    if (showWeather) {
-      drawWeatherOverlay(canvas, width, height, effectiveWeather.condition)
-    }
-
-    // Optional minimalist clock in Screensaver (DreamService)
     if (isScreensaverMode && config.showClockInScreensaver) {
       drawScreensaverClock(canvas, width, height, config.languageCode)
     }
+  }
 
-    // Touch Weather Reveal callout ("Is it raining right now?")
-    touchCallout?.let { callout ->
-      drawTouchWeatherCallout(canvas, width, height, callout, config.languageCode, effectiveWeather)
+  private fun spawnRipplePair(x: Float, y: Float, speedMul: Float, intensity: Float) {
+    ripples.add(
+      WaterRipple(
+        x = x,
+        y = y,
+        radius = 8f,
+        maxRadius = 235f * intensity.coerceIn(0.6f, 1.35f),
+        alpha = 0.95f,
+        speed = 230f * speedMul,
+        strokeWidth = 3.4f,
+      )
+    )
+    ripples.add(
+      WaterRipple(
+        x = x,
+        y = y,
+        radius = 2f,
+        maxRadius = 148f * intensity.coerceIn(0.6f, 1.35f),
+        alpha = 0.65f,
+        speed = 175f * speedMul,
+        strokeWidth = 2.0f,
+      )
+    )
+    if (ripples.size > 54) {
+      repeat(ripples.size - 54) { ripples.removeAt(0) }
     }
   }
 
-  private fun resolveEffectiveWeather(config: WallpaperConfig, live: WeatherSnapshot): WeatherSnapshot {
-    return if (config.weatherSource == WeatherSourceMode.MANUAL_SIMULATION) {
-      val cond = config.manualWeather
-      val simTemp =
-        when (cond) {
-          WeatherCondition.CLEAR -> 29.0
-          WeatherCondition.CLOUDY -> 25.5
-          WeatherCondition.LIGHT_RAIN -> 23.0
-          WeatherCondition.HEAVY_RAIN -> 21.0
-          WeatherCondition.THUNDERSTORM -> 20.0
-        }
-      val simRain =
-        when (cond) {
-          WeatherCondition.CLEAR, WeatherCondition.CLOUDY -> 0.0
-          WeatherCondition.LIGHT_RAIN -> 1.6
-          WeatherCondition.HEAVY_RAIN -> 7.4
-          WeatherCondition.THUNDERSTORM -> 14.2
-        }
-      live.copy(
-        condition = cond,
-        temperatureC = simTemp,
-        precipitationMm = simRain,
-        humidityPercent = if (cond.isRaining) 90 else 64,
-        isSimulated = true,
+  private fun addSwipePoint(x: Float, y: Float, width: Float) {
+    swipeTrail.add(
+      SwipeTrailPoint(
+        x = x,
+        y = y,
+        age = 0f,
+        maxAge = 0.85f,
+        width = width,
+        hueSlot = hueCounter++ % 3,
       )
-    } else {
-      live
+    )
+    if (swipeTrail.size > 72) {
+      swipeTrail.removeAt(0)
+    }
+  }
+
+  private fun spawnRadialSparks(x: Float, y: Float, count: Int, intensity: Float) {
+    for (i in 0 until count) {
+      val a = rng.nextFloat() * (2f * PI.toFloat())
+      val spd = (55f + rng.nextFloat() * 145f) * intensity
+      burstSparks.add(
+        TouchBurstSpark(
+          x = x,
+          y = y,
+          vx = cos(a) * spd,
+          vy = sin(a) * spd,
+          radius = 2.4f + rng.nextFloat() * 3.2f,
+          age = 0f,
+          maxAge = 0.65f + rng.nextFloat() * 0.55f,
+          hueSlot = i % 3,
+        )
+      )
+    }
+    if (burstSparks.size > 110) {
+      repeat(burstSparks.size - 110) { burstSparks.removeAt(0) }
+    }
+  }
+
+  private fun spawnInwardSparks(x: Float, y: Float, count: Int, intensity: Float) {
+    for (i in 0 until count) {
+      val a = rng.nextFloat() * (2f * PI.toFloat())
+      val dist = (75f + rng.nextFloat() * 95f) * intensity
+      val sx = x + cos(a) * dist
+      val sy = y + sin(a) * dist
+      val spd = (95f + rng.nextFloat() * 90f) * intensity
+      burstSparks.add(
+        TouchBurstSpark(
+          x = sx,
+          y = sy,
+          vx = -cos(a) * spd,
+          vy = -sin(a) * spd,
+          radius = 2.4f + rng.nextFloat() * 2.8f,
+          age = 0f,
+          maxAge = 0.55f + rng.nextFloat() * 0.35f,
+          hueSlot = i % 3,
+        )
+      )
+    }
+    if (burstSparks.size > 110) {
+      repeat(burstSparks.size - 110) { burstSparks.removeAt(0) }
+    }
+  }
+
+  private fun spawnLantern(x: Float, y: Float, intensity: Float) {
+    lanterns.add(
+      FloatingLantern(
+        x = x,
+        y = y,
+        vx = (rng.nextFloat() - 0.5f) * 26f,
+        vy = -52f - rng.nextFloat() * 44f,
+        radius = (11f + rng.nextFloat() * 7f) * intensity.coerceIn(0.75f, 1.3f),
+        age = 0f,
+        maxAge = 3.8f + rng.nextFloat() * 1.4f,
+        swayPhase = rng.nextFloat() * 6.28f,
+        hueSlot = hueCounter++ % 3,
+      )
+    )
+    if (lanterns.size > 24) {
+      lanterns.removeAt(0)
     }
   }
 
@@ -245,154 +331,148 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
       val r = iter.next()
       r.radius += r.speed * dt
       val progress = (r.radius / r.maxRadius).coerceIn(0f, 1f)
-      r.alpha = (1f - progress) * (if (r.isRainRipple) 0.55f else 0.95f)
+      r.alpha =
+        (1f - progress) *
+          when {
+            r.isFootstepRipple -> 0.55f
+            r.isSwimWake -> 0.45f
+            else -> 0.95f
+          }
       if (r.radius >= r.maxRadius) {
         iter.remove()
       }
     }
   }
 
-  private fun updateWeatherSystem(
-    dt: Float,
-    width: Float,
-    height: Float,
-    config: WallpaperConfig,
-    condition: WeatherCondition,
-    enabled: Boolean,
-  ) {
-    if (!enabled || !condition.isRaining) {
-      rainDrops.clear()
-      splashes.clear()
-      lightningFlash = (lightningFlash - dt * 3f).coerceAtLeast(0f)
-      return
+  private fun updateInteractiveLayers(dt: Float, config: WallpaperConfig) {
+    val trailIter = swipeTrail.iterator()
+    while (trailIter.hasNext()) {
+      val p = trailIter.next()
+      p.age += dt
+      if (p.age >= p.maxAge) trailIter.remove()
     }
 
-    val targetDrops = (95 * condition.rainIntensity * config.density).toInt().coerceIn(20, 140)
-    while (rainDrops.size < targetDrops) {
-      rainDrops.add(
-        RainDrop(
-          x = rng.nextFloat() * width,
-          y = rng.nextFloat() * height,
-          length = 22f + rng.nextFloat() * 34f * condition.rainIntensity,
-          speed = (780f + rng.nextFloat() * 440f) * config.speed,
-          alpha = 0.25f + rng.nextFloat() * 0.45f,
-          thickness = 1.6f + rng.nextFloat() * 1.4f,
-        )
-      )
-    }
-    while (rainDrops.size > targetDrops) {
-      rainDrops.removeAt(rainDrops.lastIndex)
-    }
-
-    val windX = 110f * condition.rainIntensity
-    for (drop in rainDrops) {
-      drop.x += windX * dt
-      drop.y += drop.speed * dt
-      if (drop.y > height) {
-        // Spawn splash or pond ripple when rain hits
-        if ((config.scene == SceneType.KOI_POND || config.scene == SceneType.WATER_RIPPLE) && ripples.size < 34 && rng.nextFloat() < 0.22f) {
-          ripples.add(
-            WaterRipple(
-              x = rng.nextFloat() * width,
-              y = height * (0.12f + rng.nextFloat() * 0.8f),
-              radius = 2f,
-              maxRadius = 48f + rng.nextFloat() * 36f,
-              alpha = 0.45f,
-              speed = 110f,
-              strokeWidth = 1.5f,
-              isRainRipple = true,
-            )
-          )
-        } else if (splashes.size < 36 && rng.nextFloat() < 0.35f) {
-          splashes.add(
-            RainSplash(
-              x = drop.x.coerceIn(0f, width),
-              y = height * (0.76f + rng.nextFloat() * 0.22f),
-              vx = (rng.nextFloat() - 0.5f) * 80f,
-              vy = -70f - rng.nextFloat() * 65f,
-              life = 0f,
-              maxLife = 0.28f + rng.nextFloat() * 0.16f,
-              radius = 2.0f + rng.nextFloat() * 1.8f,
-            )
-          )
-        }
-        drop.y = -drop.length
-        drop.x = rng.nextFloat() * width - windX * 0.25f
-      }
-      if (drop.x > width + 40f) {
-        drop.x -= width + 40f
-      }
-    }
-
-    val splashIter = splashes.iterator()
-    while (splashIter.hasNext()) {
-      val s = splashIter.next()
-      s.life += dt
+    val sparkIter = burstSparks.iterator()
+    while (sparkIter.hasNext()) {
+      val s = sparkIter.next()
+      s.age += dt
+      s.vx *= 0.96f
+      s.vy *= 0.96f
       s.x += s.vx * dt
       s.y += s.vy * dt
-      s.vy += 420f * dt
-      if (s.life >= s.maxLife) {
-        splashIter.remove()
-      }
+      if (s.age >= s.maxAge) sparkIter.remove()
     }
 
-    // Thunderstorm subtle flash
-    if (condition == WeatherCondition.THUNDERSTORM) {
-      nextThunderTimer -= dt
-      if (nextThunderTimer <= 0f) {
-        lightningFlash = 0.65f
-        nextThunderTimer = 3.5f + rng.nextFloat() * 5.5f
-      }
-      lightningFlash = (lightningFlash - dt * 2.2f).coerceAtLeast(0f)
-    } else {
-      lightningFlash = 0f
+    val lanternIter = lanterns.iterator()
+    while (lanternIter.hasNext()) {
+      val l = lanternIter.next()
+      l.age += dt
+      l.swayPhase += dt * 2.4f * config.speed
+      l.x += (l.vx + sin(l.swayPhase) * 24f) * dt
+      l.y += l.vy * config.speed * dt
+      if (l.age >= l.maxAge) lanternIter.remove()
     }
   }
 
-  private fun drawWeatherOverlay(
+  private fun drawInteractiveMagic(
     canvas: Canvas,
-    width: Float,
-    height: Float,
-    condition: WeatherCondition,
+    palette: ColorPalettePreset,
+    style: TouchInteractionStyle,
   ) {
-    // Top overcast mist for cloudy/rainy states
-    if (condition != WeatherCondition.CLEAR) {
-      val mistAlpha = if (condition.isRaining) 110 else 65
-      cloudPaint.shader =
-        LinearGradient(0f, 0f, 0f, height * 0.28f, Color.argb(mistAlpha, 12, 22, 26), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-      canvas.drawRect(0f, 0f, width, height * 0.28f, cloudPaint)
-      cloudPaint.shader = null
+    val colors = intArrayOf(palette.primaryHex.toInt(), palette.secondaryHex.toInt(), palette.accentHex.toInt())
+
+    // 1. Aurora Swipe Ribbon Trail (smooth glowing curved segments)
+    if (swipeTrail.size >= 2) {
+      for (i in 1 until swipeTrail.size) {
+        val prev = swipeTrail[i - 1]
+        val curr = swipeTrail[i]
+        // Skip large jumps between separate gestures
+        val dx = curr.x - prev.x
+        val dy = curr.y - prev.y
+        if (dx * dx + dy * dy > 220f * 220f) continue
+
+        val lifeRatio = (1f - curr.age / curr.maxAge).coerceIn(0f, 1f)
+        val c = colors[curr.hueSlot]
+        // Outer luminous ribbon halo
+        uiStrokePaint.color = Color.argb((lifeRatio * 95).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+        uiStrokePaint.strokeWidth = curr.width * (0.4f + lifeRatio * 0.95f)
+        canvas.drawLine(prev.x, prev.y, curr.x, curr.y, uiStrokePaint)
+
+        // Bright inner silk core
+        uiStrokePaint.color = Color.argb((lifeRatio * 220).toInt(), 240, 255, 250)
+        uiStrokePaint.strokeWidth = (curr.width * 0.28f * lifeRatio).coerceAtLeast(1.8f)
+        canvas.drawLine(prev.x, prev.y, curr.x, curr.y, uiStrokePaint)
+      }
     }
 
-    if (condition.isRaining) {
-      val windSlope = 0.14f * condition.rainIntensity
-      for (drop in rainDrops) {
-        rainPaint.color = Color.argb((drop.alpha * 255).toInt().coerceIn(0, 255), 196, 236, 255)
-        rainPaint.strokeWidth = drop.thickness
-        canvas.drawLine(drop.x, drop.y, drop.x - drop.length * windSlope, drop.y - drop.length, rainPaint)
-      }
+    // 2. Active Magnetic Attractor Pulse (when holding/dragging in STARDUST_ATTRACTOR)
+    if (style == TouchInteractionStyle.STARDUST_ATTRACTOR && pointerHoldTimer > 0f && activePointerX >= 0f) {
+      val pulseAlpha = (pointerHoldTimer / 0.65f).coerceIn(0f, 1f)
+      val c = colors[1]
+      val haloR = 68f + sin(timeSec * 8f) * 10f
+      uiFillPaint.shader =
+        RadialGradient(
+          activePointerX,
+          activePointerY,
+          haloR,
+          Color.argb((110 * pulseAlpha).toInt(), Color.red(c), Color.green(c), Color.blue(c)),
+          Color.TRANSPARENT,
+          Shader.TileMode.CLAMP,
+        )
+      canvas.drawCircle(activePointerX, activePointerY, haloR, uiFillPaint)
+      uiFillPaint.shader = null
 
-      for (s in splashes) {
-        val alpha = ((1f - s.life / s.maxLife) * 180f).toInt().coerceIn(0, 255)
-        uiFillPaint.color = Color.argb(alpha, 190, 235, 255)
-        canvas.drawCircle(s.x, s.y, s.radius, uiFillPaint)
-      }
+      uiStrokePaint.color = Color.argb((180 * pulseAlpha).toInt(), 230, 255, 248)
+      uiStrokePaint.strokeWidth = 2.2f
+      canvas.drawCircle(activePointerX, activePointerY, 22f + sin(timeSec * 9f) * 5f, uiStrokePaint)
     }
 
-    if (lightningFlash > 0.02f) {
-      uiFillPaint.color = Color.argb((lightningFlash * 75).toInt().coerceIn(0, 120), 215, 240, 255)
-      canvas.drawRect(0f, 0f, width, height, uiFillPaint)
-      if (lightningFlash > 0.42f) {
-        lightningPath.reset()
-        val startX = width * 0.58f
-        lightningPath.moveTo(startX, 0f)
-        lightningPath.lineTo(startX - 28f, height * 0.14f)
-        lightningPath.lineTo(startX + 18f, height * 0.24f)
-        lightningPath.lineTo(startX - 16f, height * 0.39f)
-        uiStrokePaint.color = Color.argb(210, 230, 248, 255)
-        uiStrokePaint.strokeWidth = 3.2f
-        canvas.drawPath(lightningPath, uiStrokePaint)
-      }
+    // 3. Touch Burst Sparks / Stardust
+    for (s in burstSparks) {
+      val lifeRatio = (1f - s.age / s.maxAge).coerceIn(0f, 1f)
+      val c = colors[s.hueSlot]
+      val glowR = s.radius * 2.8f
+      uiFillPaint.shader =
+        RadialGradient(
+          s.x,
+          s.y,
+          glowR,
+          Color.argb((130 * lifeRatio).toInt(), Color.red(c), Color.green(c), Color.blue(c)),
+          Color.TRANSPARENT,
+          Shader.TileMode.CLAMP,
+        )
+      canvas.drawCircle(s.x, s.y, glowR, uiFillPaint)
+      uiFillPaint.shader = null
+
+      uiFillPaint.color = Color.argb((235 * lifeRatio).toInt(), 245, 255, 250)
+      canvas.drawCircle(s.x, s.y, s.radius * lifeRatio, uiFillPaint)
+    }
+
+    // 4. Floating Lanterns / Large Glowing Fireflies
+    for (l in lanterns) {
+      val fadeIn = (l.age / 0.25f).coerceIn(0f, 1f)
+      val fadeOut = ((l.maxAge - l.age) / 0.8f).coerceIn(0f, 1f)
+      val alpha = minOf(fadeIn, fadeOut)
+      val c = colors[l.hueSlot]
+
+      val haloR = l.radius * 3.4f
+      uiFillPaint.shader =
+        RadialGradient(
+          l.x,
+          l.y,
+          haloR,
+          Color.argb((135 * alpha).toInt(), Color.red(c), Color.green(c), Color.blue(c)),
+          Color.TRANSPARENT,
+          Shader.TileMode.CLAMP,
+        )
+      canvas.drawCircle(l.x, l.y, haloR, uiFillPaint)
+      uiFillPaint.shader = null
+
+      // Stylized floating lantern / orb body
+      uiFillPaint.color = Color.argb((220 * alpha).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+      canvas.drawCircle(l.x, l.y, l.radius * 0.72f, uiFillPaint)
+      uiFillPaint.color = Color.argb((240 * alpha).toInt(), 255, 250, 232)
+      canvas.drawCircle(l.x, l.y + l.radius * 0.1f, l.radius * 0.36f, uiFillPaint)
     }
   }
 
@@ -412,87 +492,5 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     subTextPaint.color = Color.argb(190, 198, 224, 214)
     canvas.drawText(dateText, width * 0.5f, clockY + subTextPaint.textSize * 1.55f, subTextPaint)
     subTextPaint.textAlign = Paint.Align.LEFT
-  }
-
-  private fun drawTouchWeatherCallout(
-    canvas: Canvas,
-    width: Float,
-    height: Float,
-    callout: TouchWeatherCallout,
-    languageCode: String,
-    weather: WeatherSnapshot,
-  ) {
-    val fadeIn = (callout.age / 0.18f).coerceIn(0f, 1f)
-    val fadeOut = ((callout.duration - callout.age) / 0.45f).coerceIn(0f, 1f)
-    val alphaFactor = minOf(fadeIn, fadeOut)
-    if (alphaFactor <= 0.01f) return
-
-    val isEn = languageCode == "en"
-    val tempStr = "${weather.temperatureC.roundToInt()}°C"
-    val title =
-      when (weather.condition) {
-        WeatherCondition.CLEAR -> if (isEn) "No rain • Clear sky" else "Không mưa • Trời quang"
-        WeatherCondition.CLOUDY -> if (isEn) "No rain • Cloudy" else "Không mưa • Nhiều mây"
-        WeatherCondition.LIGHT_RAIN -> if (isEn) "Raining now • Light rain" else "Trời đang mưa nhẹ"
-        WeatherCondition.HEAVY_RAIN -> if (isEn) "Raining now • Heavy rain" else "Trời đang mưa rào"
-        WeatherCondition.THUNDERSTORM -> if (isEn) "Thunderstorm & Rain" else "Đang mưa giông"
-      }
-    val subtitle =
-      if (isEn) {
-        "$tempStr • Humidity ${weather.humidityPercent}% • ${weather.locationName}"
-      } else {
-        "$tempStr • Độ ẩm ${weather.humidityPercent}% • ${weather.locationName}"
-      }
-
-    val scaleBase = minOf(width, height).coerceAtLeast(320f)
-    textPaint.textSize = (scaleBase * 0.036f).coerceIn(22f, 38f)
-    subTextPaint.textSize = (scaleBase * 0.027f).coerceIn(17f, 29f)
-
-    val padH = textPaint.textSize * 0.9f
-    val iconSpace = textPaint.textSize * 1.45f
-    val contentW = maxOf(textPaint.measureText(title), subTextPaint.measureText(subtitle))
-    val cardW = (contentW + padH * 2f + iconSpace).coerceAtMost(width - 32f)
-    val cardH = textPaint.textSize * 2.95f
-
-    val floatUp = fadeIn * 16f
-    val cx = callout.x.coerceIn(cardW * 0.5f + 16f, width - cardW * 0.5f - 16f)
-    val cy = (callout.y - cardH * 0.85f - floatUp).coerceIn(cardH * 0.5f + 24f, height - cardH * 0.5f - 24f)
-
-    val rect = RectF(cx - cardW * 0.5f, cy - cardH * 0.5f, cx + cardW * 0.5f, cy + cardH * 0.5f)
-
-    // Translucent tonal pill card
-    uiFillPaint.color = Color.argb((218 * alphaFactor).toInt(), 13, 21, 17)
-    canvas.drawRoundRect(rect, 28f, 28f, uiFillPaint)
-
-    val borderCol =
-      if (weather.isRaining) Color.rgb(63, 216, 238) else Color.rgb(39, 216, 132)
-    uiStrokePaint.color =
-      Color.argb((190 * alphaFactor).toInt(), Color.red(borderCol), Color.green(borderCol), Color.blue(borderCol))
-    uiStrokePaint.strokeWidth = 2.4f
-    canvas.drawRoundRect(rect, 28f, 28f, uiStrokePaint)
-
-    // Status icon (Raindrop vs Sun)
-    val iconCx = rect.left + padH + iconSpace * 0.35f
-    val iconCy = rect.centerY()
-    val iconR = textPaint.textSize * 0.42f
-    if (weather.isRaining) {
-      uiFillPaint.color = Color.argb((240 * alphaFactor).toInt(), 63, 216, 238)
-      val dropPath = Path()
-      dropPath.moveTo(iconCx, iconCy - iconR * 1.15f)
-      dropPath.quadTo(iconCx + iconR * 1.05f, iconCy + iconR * 0.25f, iconCx, iconCy + iconR)
-      dropPath.quadTo(iconCx - iconR * 1.05f, iconCy + iconR * 0.25f, iconCx, iconCy - iconR * 1.15f)
-      dropPath.close()
-      canvas.drawPath(dropPath, uiFillPaint)
-    } else {
-      uiFillPaint.color = Color.argb((240 * alphaFactor).toInt(), 227, 179, 65)
-      canvas.drawCircle(iconCx, iconCy, iconR * 0.72f, uiFillPaint)
-    }
-
-    // Text lines
-    val textLeft = rect.left + padH + iconSpace
-    textPaint.color = Color.argb((250 * alphaFactor).toInt(), 240, 250, 245)
-    subTextPaint.color = Color.argb((205 * alphaFactor).toInt(), 175, 208, 194)
-    canvas.drawText(title, textLeft, rect.top + textPaint.textSize * 1.35f, textPaint)
-    canvas.drawText(subtitle, textLeft, rect.top + textPaint.textSize * 2.38f, subTextPaint)
   }
 }

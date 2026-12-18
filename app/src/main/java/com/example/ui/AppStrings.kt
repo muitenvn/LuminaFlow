@@ -2,20 +2,24 @@ package com.example.ui
 
 import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
-import com.example.model.WeatherCondition
+import com.example.model.TouchInteractionStyle
 
 data class AppStrings(
   val appName: String,
   val navLiving: String,
   val navAmbient: String,
-  val navWeather: String,
+  val navTouch: String,
   val navSetup: String,
   val mode2Header: String,
   val mode2Subtitle: String,
   val mode1Header: String,
   val mode1Subtitle: String,
-  val weatherHeader: String,
-  val weatherSubtitle: String,
+  val touchHeader: String,
+  val touchSubtitle: String,
+  val touchStyleSectionTitle: String,
+  val swipeTrailToggle: String,
+  val swipeTrailDesc: String,
+  val touchIntensityLabel: String,
   val setupHeader: String,
   val setupSubtitle: String,
   val tapPreviewHint: String,
@@ -26,19 +30,6 @@ data class AppStrings(
   val testScreensaverClock: String,
   val paletteTitle: String,
   val activeBadge: String,
-  val isRainingYes: String,
-  val isRainingNo: String,
-  val weatherSourceTitle: String,
-  val sourceLive: String,
-  val sourceSimulation: String,
-  val useDeviceLocation: String,
-  val refreshWeatherNow: String,
-  val citySelectTitle: String,
-  val simulationTitle: String,
-  val weatherOverlayToggle: String,
-  val weatherOverlayDesc: String,
-  val touchWeatherToggle: String,
-  val touchWeatherDesc: String,
   val densityLabel: String,
   val speedLabel: String,
   val screensaverClockToggle: String,
@@ -46,20 +37,14 @@ data class AppStrings(
   val languageTitle: String,
   val liveWallpaperGuide: String,
   val screensaverGuide: String,
-  val humidityLabel: String,
-  val windLabel: String,
-  val rainAmountLabel: String,
-  val simulatedTag: String,
-  val liveTag: String,
   val wallpaperIntentFallback: String,
   val screensaverIntentFallback: String,
-  val locationDeniedHint: String,
 ) {
   fun sceneTitle(scene: SceneType): String =
     when (scene) {
       SceneType.KOI_POND -> if (isEn) "Koi Pond" else "Hồ Cá Koi"
       SceneType.SKY_FLOCK -> if (isEn) "Sky Flock & Butterflies" else "Đàn Chim & Bướm"
-      SceneType.RAINY_STROLL -> if (isEn) "Rainy Stroll" else "Phố Mưa & Dạo Bước"
+      SceneType.EVENING_STROLL -> if (isEn) "Evening Promenade" else "Phố Đêm & Dạo Bước"
       SceneType.WATER_RIPPLE -> if (isEn) "Water Ripples" else "Sóng Nước Tương Tác"
       SceneType.PARTICLE_FIELD -> if (isEn) "Luminous Particles" else "Hạt Sáng Tương Tác"
       SceneType.AURORA_GRADIENT -> if (isEn) "Aurora Gradient" else "Gradient Cực Quang"
@@ -68,14 +53,14 @@ data class AppStrings(
   fun sceneDesc(scene: SceneType): String =
     when (scene) {
       SceneType.KOI_POND ->
-        if (isEn) "Swimming koi, drifting lotus pads, touch & rain ripples"
-        else "Đàn cá Koi bơi uốn lượn, lá sen, gợn sóng khi chạm & mưa rơi"
+        if (isEn) "Layered pond caustics, smooth koi wakes & interactive water ripples"
+        else "Đáy hồ sỏi khúc xạ ánh sáng, cá Koi bơi tạo gợn sóng liên tục"
       SceneType.SKY_FLOCK ->
-        if (isEn) "Gliding birds and glowing butterflies over swaying hills"
-        else "Chim bay & bướm lượn trên đồi gió, tán xạ theo cử chỉ chạm"
-      SceneType.RAINY_STROLL ->
-        if (isEn) "Walking silhouettes who open umbrellas when it rains"
-        else "Người dạo bước dưới ánh đèn phố, tự bung ô khi trời đổ mưa"
+        if (isEn) "Depth-layered gliding birds, glowing butterflies & sparkling trails"
+        else "Chim bay nhiều tầng sâu, bướm phát sáng & đàn lượn theo cử chỉ chạm"
+      SceneType.EVENING_STROLL ->
+        if (isEn) "Detailed 2.5D coat walkers holding 3D rotating lanterns on wet stone"
+        else "Người dạo phố 2.5D áo khoác chi tiết, đèn lồng xoay 3D & phản chiếu mặt đường"
       SceneType.WATER_RIPPLE ->
         if (isEn) "Layered ocean waves with responsive touch ripple physics"
         else "Sóng đa tầng chuyển động mượt và vòng sóng vật lý khi chạm"
@@ -87,21 +72,40 @@ data class AppStrings(
         else "Dải màu cực quang và gradient lụa lỏng chuyển động mượt mà"
     }
 
+  fun touchStyleTitle(style: TouchInteractionStyle): String =
+    when (style) {
+      TouchInteractionStyle.AURORA_RIBBON ->
+        if (isEn) "Aurora Swipe Ribbons" else "Dải Lụa Cực Quang"
+      TouchInteractionStyle.RIPPLE_BLOOM ->
+        if (isEn) "Ripple & Spark Bloom" else "Sóng Nước & Tia Sáng"
+      TouchInteractionStyle.STARDUST_ATTRACTOR ->
+        if (isEn) "Magnetic Stardust Swirl" else "Từ Trường Hút Sinh Vật"
+      TouchInteractionStyle.FLOATING_LANTERN ->
+        if (isEn) "Floating Sky Lanterns" else "Thả Đèn Trời & Đom Đóm"
+    }
+
+  fun touchStyleDesc(style: TouchInteractionStyle): String =
+    when (style) {
+      TouchInteractionStyle.AURORA_RIBBON ->
+        if (isEn) "Swipe to weave luminous aurora silk ribbons with glowing sparks"
+        else "Vuốt màn hình để vẽ dải lụa cực quang phát sáng kèm tia bụi sao"
+      TouchInteractionStyle.RIPPLE_BLOOM ->
+        if (isEn) "Tap or swipe to burst concentric water rings and radiant sparks"
+        else "Chạm hoặc vuốt để tạo vòng sóng nước lan toả cùng tia sáng bung nở"
+      TouchInteractionStyle.STARDUST_ATTRACTOR ->
+        if (isEn) "Hold or drag to gently draw koi, butterflies & stardust toward your finger"
+        else "Giữ hoặc kéo ngón tay để đàn cá, bướm và hạt sao quy tụ xoay quanh"
+      TouchInteractionStyle.FLOATING_LANTERN ->
+        if (isEn) "Tap or swipe to release warm glowing lanterns drifting upward"
+        else "Chạm hoặc vuốt để thả những chiếc đèn lồng phát sáng bay nhẹ lên cao"
+    }
+
   fun paletteName(p: ColorPalettePreset): String =
     when (p) {
       ColorPalettePreset.EMERALD_ABYSS -> if (isEn) "Emerald Abyss" else "Ngọc Lục Bảo"
       ColorPalettePreset.TWILIGHT_SAKURA -> if (isEn) "Twilight Sakura" else "Anh Đào Đêm"
       ColorPalettePreset.SUNSET_AMBER -> if (isEn) "Amber Glow" else "Hổ Phách Ấm"
       ColorPalettePreset.OCEAN_BIOLUME -> if (isEn) "Ocean Biolume" else "Đại Dương Xanh"
-    }
-
-  fun weatherName(w: WeatherCondition): String =
-    when (w) {
-      WeatherCondition.CLEAR -> if (isEn) "Clear Sky" else "Trời quang"
-      WeatherCondition.CLOUDY -> if (isEn) "Cloudy" else "Nhiều mây"
-      WeatherCondition.LIGHT_RAIN -> if (isEn) "Light Rain" else "Mưa nhẹ"
-      WeatherCondition.HEAVY_RAIN -> if (isEn) "Heavy Rain" else "Mưa rào"
-      WeatherCondition.THUNDERSTORM -> if (isEn) "Thunderstorm" else "Giông bão"
     }
 
   private val isEn: Boolean
@@ -114,17 +118,21 @@ fun stringsFor(languageCode: String): AppStrings {
       appName = "LuminaFlow",
       navLiving = "Living",
       navAmbient = "Effects",
-      navWeather = "Weather",
+      navTouch = "Touch",
       navSetup = "Apply",
       mode2Header = "Living World",
-      mode2Subtitle = "Main mode • Procedural creatures, walkers & weather reactions",
+      mode2Subtitle = "Main mode • Procedural creatures & 2.5D evening promenade",
       mode1Header = "Ambient Flow",
       mode1Subtitle = "Procedural ripples, particles & fluid gradients (zero video)",
-      weatherHeader = "Live Weather & Touch",
-      weatherSubtitle = "Check if it's raining by touching the screen, with real-time rain effects",
+      touchHeader = "Touch & Swipe Magic",
+      touchSubtitle = "Customize interactive gestures when tapping or swiping your wallpaper",
+      touchStyleSectionTitle = "Gesture Effect Style",
+      swipeTrailToggle = "Luminous Swipe Ribbon",
+      swipeTrailDesc = "Draw a glowing light ribbon following your finger as you swipe",
+      touchIntensityLabel = "Reaction Intensity",
       setupHeader = "Wallpaper & Screensaver",
       setupSubtitle = "Apply as interactive Home/Lock wallpaper or Android Screensaver",
-      tapPreviewHint = "Tap or drag canvas to test ripples & weather check",
+      tapPreviewHint = "Tap or swipe canvas to try the active gesture magic",
       fullscreenPreview = "Fullscreen",
       closeFullscreen = "Close",
       applyLiveWallpaper = "Set as Live Wallpaper",
@@ -132,51 +140,38 @@ fun stringsFor(languageCode: String): AppStrings {
       testScreensaverClock = "Preview with Screensaver Clock",
       paletteTitle = "Color Palette",
       activeBadge = "Active",
-      isRainingYes = "Raining right now",
-      isRainingNo = "Not raining right now",
-      weatherSourceTitle = "Weather Source",
-      sourceLive = "Live (Open-Meteo)",
-      sourceSimulation = "Manual Simulation",
-      useDeviceLocation = "Sync Coarse Location",
-      refreshWeatherNow = "Refresh",
-      citySelectTitle = "Quick City Sync",
-      simulationTitle = "Simulate Weather Immediately",
-      weatherOverlayToggle = "Live Rain & Sky Effects",
-      weatherOverlayDesc = "Draw rain streaks, puddle splashes, and umbrellas on the scene",
-      touchWeatherToggle = "Show Rain Status on Touch",
-      touchWeatherDesc = "Reveal whether it's raining right where you tap the screen",
       densityLabel = "Element Density",
       speedLabel = "Motion Speed",
       screensaverClockToggle = "Minimal Clock in Screensaver",
       screensaverClockDesc = "Show clean time and date when running as Android Screensaver",
       languageTitle = "Language",
-      liveWallpaperGuide = "Opens Android Live Wallpaper preview so you can apply to Home or Home & Lock screen.",
-      screensaverGuide = "Opens Android Screensaver settings. Select 'LuminaFlow Screensaver' and enable it while charging or docked.",
-      humidityLabel = "Humidity",
-      windLabel = "Wind",
-      rainAmountLabel = "Rain",
-      simulatedTag = "Simulated",
-      liveTag = "Live",
+      liveWallpaperGuide =
+        "Opens Android Live Wallpaper preview so you can apply to Home or Home & Lock screen.",
+      screensaverGuide =
+        "Opens Android Screensaver settings. Select 'LuminaFlow Screensaver' and enable it while charging or docked.",
       wallpaperIntentFallback = "Live Wallpaper picker is unavailable on this device/emulator.",
       screensaverIntentFallback = "Screensaver settings could not be opened on this device.",
-      locationDeniedHint = "Location permission denied. Using selected city weather instead.",
     )
   } else {
     AppStrings(
       appName = "LuminaFlow",
       navLiving = "Sinh vật",
       navAmbient = "Hiệu ứng",
-      navWeather = "Thời tiết",
+      navTouch = "Tương tác",
       navSetup = "Cài đặt",
       mode2Header = "Thế Giới Sống Động",
-      mode2Subtitle = "Chế độ chính • Động vật, người dạo bước & phản ứng thời tiết",
+      mode2Subtitle = "Chế độ chính • Động vật, hồ nước & phố đi bộ 2.5D",
       mode1Header = "Hiệu Ứng Thuần Tuý",
       mode1Subtitle = "Đồ hoạ thời gian thực không dùng video • Sóng nước, hạt sáng & gradient",
-      weatherHeader = "Thời Tiết & Chạm Kiểm Tra",
-      weatherSubtitle = "Chạm vào màn hình để thấy ngay trời có mưa không và hiệu ứng mưa rơi trực tiếp",
+      touchHeader = "Phép Thuật Chạm & Vuốt",
+      touchSubtitle = "Tuỳ biến hiệu ứng phản hồi khi bạn chạm giữ hoặc vuốt trên màn hình",
+      touchStyleSectionTitle = "Kiểu tương tác chính",
+      swipeTrailToggle = "Vệt lụa sáng khi vuốt",
+      swipeTrailDesc = "Vẽ dải ánh sáng mượt bám theo đường vuốt ngón tay của bạn",
+      touchIntensityLabel = "Cường độ phản hồi chạm",
       setupHeader = "Hình Nền & Màn Hình Chờ",
       setupSubtitle = "Áp dụng làm hình nền động hoặc màn hình chờ tương tác của Android",
-      tapPreviewHint = "Chạm hoặc vuốt để thử sóng nước & xem trời mưa",
+      tapPreviewHint = "Chạm hoặc vuốt trực tiếp để thử hiệu ứng tương tác",
       fullscreenPreview = "Toàn màn hình",
       closeFullscreen = "Đóng",
       applyLiveWallpaper = "Đặt làm Hình nền động",
@@ -184,34 +179,19 @@ fun stringsFor(languageCode: String): AppStrings {
       testScreensaverClock = "Thử giao diện Màn hình chờ",
       paletteTitle = "Bảng màu chủ đạo",
       activeBadge = "Đang chọn",
-      isRainingYes = "Trời đang có mưa",
-      isRainingNo = "Trời hiện không mưa",
-      weatherSourceTitle = "Nguồn dữ liệu thời tiết",
-      sourceLive = "Thực tế (Open-Meteo)",
-      sourceSimulation = "Mô phỏng thử ngay",
-      useDeviceLocation = "Cập nhật theo vị trí",
-      refreshWeatherNow = "Làm mới",
-      citySelectTitle = "Chọn nhanh thành phố",
-      simulationTitle = "Thử ngay các trạng thái thời tiết",
-      weatherOverlayToggle = "Hiệu ứng mưa rơi trực tiếp",
-      weatherOverlayDesc = "Hiển thị mưa rơi, gợn nước mặt hồ, sấm chớp & tự bung ô",
-      touchWeatherToggle = "Hiện trạng thái mưa khi chạm",
-      touchWeatherDesc = "Chạm vào màn hình nền để biết ngay trời có mưa không",
       densityLabel = "Mật độ chi tiết",
       speedLabel = "Tốc độ chuyển động",
       screensaverClockToggle = "Hiện đồng hồ trên Màn hình chờ",
       screensaverClockDesc = "Hiển thị giờ và ngày tối giản khi chạy ở chế độ màn hình chờ",
       languageTitle = "Ngôn ngữ",
-      liveWallpaperGuide = "Mở màn hình xem trước Hình nền động của Android để áp dụng cho Màn hình chính hoặc cả Màn hình khoá.",
-      screensaverGuide = "Mở cài đặt Màn hình chờ hệ thống. Hãy chọn 'LuminaFlow Màn hình chờ' và bật kích hoạt khi sạc/gắn đế.",
-      humidityLabel = "Độ ẩm",
-      windLabel = "Gió",
-      rainAmountLabel = "Lượng mưa",
-      simulatedTag = "Mô phỏng",
-      liveTag = "Thực tế",
-      wallpaperIntentFallback = "Thiết bị hoặc trình giả lập hiện không hỗ trợ trình chọn Hình nền động.",
-      screensaverIntentFallback = "Không thể mở mục cài đặt Màn hình chờ trên thiết bị này.",
-      locationDeniedHint = "Chưa cấp quyền vị trí gần đúng. Đang dùng dữ liệu của thành phố đã chọn.",
+      liveWallpaperGuide =
+        "Mở màn hình xem trước Hình nền động của Android để áp dụng cho Màn hình chính hoặc cả Màn hình khoá.",
+      screensaverGuide =
+        "Mở cài đặt Màn hình chờ hệ thống. Hãy chọn 'LuminaFlow Màn hình chờ' và bật kích hoạt khi sạc/gắn đế.",
+      wallpaperIntentFallback =
+        "Thiết bị hoặc trình giả lập hiện không hỗ trợ trình chọn Hình nền động.",
+      screensaverIntentFallback =
+        "Không thể mở mục cài đặt Màn hình chờ trên thiết bị này.",
     )
   }
 }

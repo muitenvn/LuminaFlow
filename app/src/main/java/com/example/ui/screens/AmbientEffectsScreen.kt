@@ -76,7 +76,6 @@ fun AmbientEffectsScreen(
     item {
       InteractiveCanvasStage(
         config = uiState.config,
-        weather = uiState.effectiveWeather,
         strings = strings,
         onOpenFullscreen = onOpenFullscreen,
         modifier = Modifier.widthIn(max = 680.dp),

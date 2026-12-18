@@ -151,9 +151,9 @@ internal class AmbientEffectsRenderer {
       canvas.drawPath(wavePath, strokePaint)
     }
 
-    // Touch & Rain Ripples
+    // Touch & Wake Ripples
     for (ripple in ripples) {
-      val c = if (ripple.isRainRipple) accent else secondary
+      val c = if (ripple.isSwimWake || ripple.isFootstepRipple) accent else secondary
       strokePaint.color =
         Color.argb((ripple.alpha * 200).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
       strokePaint.strokeWidth = ripple.strokeWidth

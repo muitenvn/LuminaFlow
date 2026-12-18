@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,17 +22,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,10 +60,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.engine.LivingSceneEngine
 import com.example.model.ColorPalettePreset
+import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
-import com.example.model.WeatherSnapshot
 import com.example.ui.AppStrings
-import kotlin.math.roundToInt
 
 private class LivePreviewAndroidView(
   context: Context,
@@ -70,7 +70,6 @@ private class LivePreviewAndroidView(
 ) : View(context), Choreographer.FrameCallback {
   private val engine = LivingSceneEngine(isScreensaverMode = isScreensaverMode)
   var config = WallpaperConfig()
-  var weather = WeatherSnapshot()
 
   private var running = false
   private var prevDrawNanos = 0L
@@ -117,7 +116,6 @@ private class LivePreviewAndroidView(
       height = height.toFloat(),
       dtSeconds = dt,
       config = config,
-      liveWeather = weather,
     )
   }
 
@@ -129,12 +127,14 @@ private class LivePreviewAndroidView(
         return true
       }
       MotionEvent.ACTION_MOVE -> {
-        engine.onDrag(event.x, event.y)
+        engine.onDrag(event.x, event.y, config)
         return true
       }
       MotionEvent.ACTION_UP,
       MotionEvent.ACTION_CANCEL -> {
+        engine.onPointerUp()
         parent?.requestDisallowInterceptTouchEvent(false)
+        return true
       }
     }
     return super.onTouchEvent(event)
@@ -144,7 +144,6 @@ private class LivePreviewAndroidView(
 @Composable
 fun InteractiveCanvasStage(
   config: WallpaperConfig,
-  weather: WeatherSnapshot,
   strings: AppStrings,
   onOpenFullscreen: () -> Unit,
   modifier: Modifier = Modifier,
@@ -182,16 +181,15 @@ fun InteractiveCanvasStage(
         factory = { canvasView },
         update = { view ->
           view.config = config
-          view.weather = weather
         },
         modifier = Modifier.fillMaxSize(),
       )
 
-      // Top-left live weather + scene pill
+      // Top-left active scene + active touch magic pill
       Surface(
         modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
       ) {
         Row(
@@ -200,17 +198,13 @@ fun InteractiveCanvasStage(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Icon(
-            imageVector =
-              if (weather.isRaining) Icons.Rounded.WaterDrop else Icons.Rounded.WbSunny,
+            imageVector = iconForTouchStyle(config.touchStyle),
             contentDescription = null,
-            tint =
-              if (weather.isRaining) MaterialTheme.colorScheme.secondary
-              else MaterialTheme.colorScheme.tertiary,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(16.dp),
           )
           Text(
-            text =
-              "${strings.sceneTitle(config.scene)} • ${weather.temperatureC.roundToInt()}°C",
+            text = "${strings.sceneTitle(config.scene)} • ${strings.touchStyleTitle(config.touchStyle)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -224,7 +218,7 @@ fun InteractiveCanvasStage(
         onClick = onOpenFullscreen,
         colors =
           IconButtonDefaults.iconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
             contentColor = MaterialTheme.colorScheme.onSurface,
           ),
         modifier =
@@ -272,7 +266,6 @@ fun InteractiveCanvasStage(
 @Composable
 fun FullscreenPreviewDialog(
   config: WallpaperConfig,
-  weather: WeatherSnapshot,
   strings: AppStrings,
   isScreensaverPreview: Boolean,
   onDismiss: () -> Unit,
@@ -293,7 +286,6 @@ fun FullscreenPreviewDialog(
         factory = { canvasView },
         update = { view ->
           view.config = config
-          view.weather = weather
         },
         modifier = Modifier.fillMaxSize().testTag("fullscreen_canvas"),
       )
@@ -382,3 +374,11 @@ fun PaletteSelectorRow(
     }
   }
 }
+
+fun iconForTouchStyle(style: TouchInteractionStyle): ImageVector =
+  when (style) {
+    TouchInteractionStyle.AURORA_RIBBON -> Icons.Rounded.Gesture
+    TouchInteractionStyle.RIPPLE_BLOOM -> Icons.Rounded.WaterDrop
+    TouchInteractionStyle.STARDUST_ATTRACTOR -> Icons.Rounded.AutoAwesome
+    TouchInteractionStyle.FLOATING_LANTERN -> Icons.Rounded.LightMode
+  }

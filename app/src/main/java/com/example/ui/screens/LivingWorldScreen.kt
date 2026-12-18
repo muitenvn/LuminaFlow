@@ -58,7 +58,7 @@ fun LivingWorldScreen(
   modifier: Modifier = Modifier,
 ) {
   val livingScenes =
-    listOf(SceneType.KOI_POND, SceneType.SKY_FLOCK, SceneType.RAINY_STROLL)
+    listOf(SceneType.KOI_POND, SceneType.SKY_FLOCK, SceneType.EVENING_STROLL)
 
   LazyColumn(
     modifier = modifier.fillMaxSize(),
@@ -87,7 +87,6 @@ fun LivingWorldScreen(
     item {
       InteractiveCanvasStage(
         config = uiState.config,
-        weather = uiState.effectiveWeather,
         strings = strings,
         onOpenFullscreen = onOpenFullscreen,
         modifier = Modifier.widthIn(max = 680.dp),
@@ -270,6 +269,6 @@ private fun iconForLivingScene(scene: SceneType): ImageVector =
   when (scene) {
     SceneType.KOI_POND -> Icons.Rounded.Water
     SceneType.SKY_FLOCK -> Icons.Rounded.Air
-    SceneType.RAINY_STROLL -> Icons.Rounded.DirectionsWalk
+    SceneType.EVENING_STROLL -> Icons.Rounded.DirectionsWalk
     else -> Icons.Rounded.Water
   }

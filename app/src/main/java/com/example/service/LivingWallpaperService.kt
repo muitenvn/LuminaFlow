@@ -7,12 +7,8 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import com.example.data.WallpaperPreferencesRepository
-import com.example.data.WeatherFetchResult
-import com.example.data.WeatherRepository
 import com.example.engine.LivingSceneEngine
 import com.example.model.WallpaperConfig
-import com.example.model.WeatherSnapshot
-import com.example.model.WeatherSourceMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,15 +23,12 @@ class LivingWallpaperService : WallpaperService() {
   inner class LivingEngine : Engine(), Choreographer.FrameCallback {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefsRepository = WallpaperPreferencesRepository(applicationContext)
-    private val weatherRepository = WeatherRepository(applicationContext)
     private val sceneEngine = LivingSceneEngine(isScreensaverMode = false)
 
     private var currentConfig = WallpaperConfig()
-    private var currentWeather = WeatherSnapshot()
     private var visible = false
     private var surfaceReady = false
     private var lastFrameNanos = 0L
-    private var lastWeatherCheckMillis = 0L
     private var choreographerPosted = false
 
     override fun onCreate(surfaceHolder: SurfaceHolder) {
@@ -45,11 +38,6 @@ class LivingWallpaperService : WallpaperService() {
       serviceScope.launch {
         prefsRepository.configFlow.collectLatest { cfg ->
           currentConfig = cfg
-        }
-      }
-      serviceScope.launch {
-        prefsRepository.weatherFlow.collectLatest { weather ->
-          currentWeather = weather
         }
       }
     }
@@ -75,7 +63,6 @@ class LivingWallpaperService : WallpaperService() {
       this.visible = visible
       if (visible && surfaceReady) {
         startLoop()
-        maybeRefreshLiveWeather()
       } else {
         stopLoop()
       }
@@ -95,7 +82,9 @@ class LivingWallpaperService : WallpaperService() {
     override fun onTouchEvent(event: MotionEvent) {
       when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> sceneEngine.onTap(event.x, event.y, currentConfig)
-        MotionEvent.ACTION_MOVE -> sceneEngine.onDrag(event.x, event.y)
+        MotionEvent.ACTION_MOVE -> sceneEngine.onDrag(event.x, event.y, currentConfig)
+        MotionEvent.ACTION_UP,
+        MotionEvent.ACTION_CANCEL -> sceneEngine.onPointerUp()
       }
       super.onTouchEvent(event)
     }
@@ -155,7 +144,6 @@ class LivingWallpaperService : WallpaperService() {
             height = canvas.height.toFloat(),
             dtSeconds = dt,
             config = currentConfig,
-            liveWeather = currentWeather,
           )
         }
       } catch (_: Exception) {
@@ -163,27 +151,6 @@ class LivingWallpaperService : WallpaperService() {
       } finally {
         if (canvas != null) {
           runCatching { holder.unlockCanvasAndPost(canvas) }
-        }
-      }
-    }
-
-    private fun maybeRefreshLiveWeather() {
-      if (currentConfig.weatherSource != WeatherSourceMode.AUTO_LIVE) return
-      val now = System.currentTimeMillis()
-      // Refresh at most every 25 minutes using saved city (no background location requests)
-      if (now - lastWeatherCheckMillis < 25 * 60_000L && now - currentWeather.updatedAtMillis < 25 * 60_000L) {
-        return
-      }
-      lastWeatherCheckMillis = now
-      serviceScope.launch {
-        val result =
-          weatherRepository.fetchLiveWeather(
-            selectedCityKey = currentConfig.selectedCityKey,
-            languageCode = currentConfig.languageCode,
-            preferDeviceLocation = false,
-          )
-        if (result is WeatherFetchResult.Success) {
-          prefsRepository.saveWeatherSnapshot(result.snapshot)
         }
       }
     }

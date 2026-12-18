@@ -9,7 +9,6 @@ import android.view.View
 import com.example.data.WallpaperPreferencesRepository
 import com.example.engine.LivingSceneEngine
 import com.example.model.WallpaperConfig
-import com.example.model.WeatherSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,9 +37,6 @@ class LivingDreamService : DreamService() {
     scope.launch {
       prefs.configFlow.collectLatest { cfg -> view.currentConfig = cfg }
     }
-    scope.launch {
-      prefs.weatherFlow.collectLatest { w -> view.currentWeather = w }
-    }
   }
 
   override fun onDreamingStarted() {
@@ -64,7 +60,6 @@ class LivingDreamService : DreamService() {
   private class DreamCanvasView(context: Context) : View(context), Choreographer.FrameCallback {
     private val engine = LivingSceneEngine(isScreensaverMode = true)
     var currentConfig = WallpaperConfig()
-    var currentWeather = WeatherSnapshot()
 
     private var running = false
     private var prevDrawNanos = 0L
@@ -101,7 +96,6 @@ class LivingDreamService : DreamService() {
         height = height.toFloat(),
         dtSeconds = dt,
         config = currentConfig,
-        liveWeather = currentWeather,
       )
     }
 
@@ -112,7 +106,12 @@ class LivingDreamService : DreamService() {
           return true
         }
         MotionEvent.ACTION_MOVE -> {
-          engine.onDrag(event.x, event.y)
+          engine.onDrag(event.x, event.y, currentConfig)
+          return true
+        }
+        MotionEvent.ACTION_UP,
+        MotionEvent.ACTION_CANCEL -> {
+          engine.onPointerUp()
           return true
         }
       }
