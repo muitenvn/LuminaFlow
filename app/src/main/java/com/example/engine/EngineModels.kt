@@ -82,11 +82,15 @@ internal data class SkyCreature(
 internal data class WalkerPerson(
   var x: Float,
   var yRatio: Float,
+  var zDepth: Float, // 0.85 (near) .. 1.45 (far)
   var direction: Float, // +1 right, -1 left
   var speed: Float,
   var walkPhase: Float,
   var scale: Float,
   var umbrellaColor: Int,
+  var coatColor: Int,
+  var scarfColor: Int,
+  var styleVariant: Int,
 )
 
 internal data class TouchWeatherCallout(

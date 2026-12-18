@@ -38,6 +38,7 @@ internal class LivingWorldRenderer {
   private val lilyPads = mutableListOf<LilyPad>()
   private val creatures = mutableListOf<SkyCreature>()
   private val walkers = mutableListOf<WalkerPerson>()
+  private val rainyStrollRenderer = RainyStrollRenderer()
 
   private var initializedWidth = 0f
   private var initializedHeight = 0f
@@ -124,9 +125,9 @@ internal class LivingWorldRenderer {
       )
     }
 
-    // Populate Walkers (Rainy Stroll)
+    // Populate Walkers (Rainy Stroll - 2.5D depth layered)
     walkers.clear()
-    val walkerCount = (2 * density).toInt().coerceIn(1, 4)
+    val walkerCount = (3 * density).toInt().coerceIn(2, 5)
     val umbrellaColors =
       listOf(
         Color.rgb(39, 216, 132),
@@ -134,17 +135,36 @@ internal class LivingWorldRenderer {
         Color.rgb(240, 112, 107),
         Color.rgb(227, 179, 65),
       )
+    val coatColors =
+      listOf(
+        Color.rgb(24, 42, 38),
+        Color.rgb(34, 38, 56),
+        Color.rgb(46, 33, 38),
+        Color.rgb(28, 48, 52),
+      )
+    val scarfColors =
+      listOf(
+        Color.rgb(63, 216, 238),
+        Color.rgb(240, 112, 107),
+        Color.rgb(227, 179, 65),
+        Color.rgb(39, 216, 132),
+      )
     for (i in 0 until walkerCount) {
       val dir = if (i % 2 == 0) 1f else -1f
+      val zDepth = 0.88f + (i % 3) * 0.24f
       walkers.add(
         WalkerPerson(
-          x = width * (0.18f + 0.3f * i),
-          yRatio = 0.72f + (i % 2) * 0.055f,
+          x = width * (0.14f + 0.23f * i),
+          yRatio = 0.69f + (1.4f - zDepth) * 0.16f,
+          zDepth = zDepth,
           direction = dir,
-          speed = width * (0.065f + (i % 3) * 0.015f),
+          speed = width * (0.068f / zDepth),
           walkPhase = rng.nextFloat() * 6.28f,
-          scale = 0.88f + (i % 2) * 0.18f,
+          scale = 0.92f + (i % 2) * 0.14f,
           umbrellaColor = umbrellaColors[i % umbrellaColors.size],
+          coatColor = coatColors[i % coatColors.size],
+          scarfColor = scarfColors[i % scarfColors.size],
+          styleVariant = i,
         )
       )
     }
@@ -620,173 +640,16 @@ internal class LivingWorldRenderer {
     isRaining: Boolean,
     ripples: List<WaterRipple>,
   ) {
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        0f,
-        0f,
-        height,
-        palette.bgTopHex.toInt(),
-        palette.bgBottomHex.toInt(),
-        Shader.TileMode.CLAMP,
-      )
-    canvas.drawRect(0f, 0f, width, height, fillPaint)
-    fillPaint.shader = null
-
-    val horizonY = height * 0.72f
-    val primary = palette.primaryHex.toInt()
-    val secondary = palette.secondaryHex.toInt()
-    val accent = palette.accentHex.toInt()
-
-    // Distant minimalist skyline silhouettes
-    fillPaint.color = Color.argb(145, 9, 17, 15)
-    val bCount = 9
-    val bw = width / bCount
-    for (i in 0 until bCount) {
-      val bh = height * (0.14f + ((i * 37) % 19) * 0.011f)
-      canvas.drawRect(i * bw + 2f, horizonY - bh, (i + 1) * bw - 2f, horizonY, fillPaint)
-    }
-
-    // Warm glowing streetlamps + wet ground reflections
-    val lampPositions = floatArrayOf(width * 0.24f, width * 0.76f)
-    for (lx in lampPositions) {
-      val ly = horizonY - height * 0.24f
-      strokePaint.color = Color.argb(180, 40, 62, 54)
-      strokePaint.strokeWidth = 5f
-      canvas.drawLine(lx, horizonY, lx, ly, strokePaint)
-
-      fillPaint.shader =
-        RadialGradient(
-          lx,
-          ly,
-          height * 0.16f,
-          Color.argb(135, 255, 214, 130),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
-      canvas.drawCircle(lx, ly, height * 0.16f, fillPaint)
-      fillPaint.shader = null
-
-      fillPaint.color = Color.rgb(255, 224, 150)
-      canvas.drawCircle(lx, ly, 7f, fillPaint)
-
-      // Shimmering reflection on wet pavement
-      for (r in 0..5) {
-        val ry = horizonY + 14f + r * 22f
-        val rw = 16f + r * 11f + sin(timeSec * 3f + r) * 6f
-        fillPaint.color = Color.argb((75 - r * 10).coerceAtLeast(12), 255, 214, 130)
-        canvas.drawRoundRect(RectF(lx - rw, ry, lx + rw, ry + 6f), 4f, 4f, fillPaint)
-      }
-    }
-
-    // Wet street surface
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        horizonY,
-        0f,
-        height,
-        Color.argb(215, 8, 15, 13),
-        Color.argb(255, 4, 8, 7),
-        Shader.TileMode.CLAMP,
-      )
-    canvas.drawRect(0f, horizonY, width, height, fillPaint)
-    fillPaint.shader = null
-
-    // Puddle ripples on ground
-    for (ripple in ripples) {
-      val ry = ripple.y.coerceAtLeast(horizonY + 8f)
-      strokePaint.color =
-        Color.argb((ripple.alpha * 170).toInt().coerceIn(0, 255), Color.red(secondary), Color.green(secondary), Color.blue(secondary))
-      strokePaint.strokeWidth = ripple.strokeWidth * 0.85f
-      canvas.save()
-      canvas.scale(1.35f, 0.42f, ripple.x, ry)
-      canvas.drawCircle(ripple.x, ry, ripple.radius, strokePaint)
-      canvas.restore()
-    }
-
-    // Articulated walking silhouettes (with umbrella automatically raised when raining!)
-    val basePersonHeight = minOf(width, height) * 0.22f
-    for (w in walkers) {
-      val groundY = height * w.yRatio
-      val h = basePersonHeight * w.scale
-      drawWalker(canvas, w.x, groundY, h, w.walkPhase, w.direction, isRaining, w.umbrellaColor, accent)
-    }
-
-    // Subtle foreground glow accent
-    fillPaint.shader =
-      LinearGradient(0f, horizonY - 2f, 0f, horizonY + 8f, Color.argb(60, Color.red(primary), Color.green(primary), Color.blue(primary)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-    canvas.drawRect(0f, horizonY - 2f, width, horizonY + 8f, fillPaint)
-    fillPaint.shader = null
-  }
-
-  private fun drawWalker(
-    canvas: Canvas,
-    x: Float,
-    groundY: Float,
-    personH: Float,
-    phase: Float,
-    dir: Float,
-    isRaining: Boolean,
-    umbrellaColor: Int,
-    rimColor: Int,
-  ) {
-    val bob = kotlin.math.abs(sin(phase)) * personH * 0.03f
-    val hipY = groundY - personH * 0.46f - bob
-    val shoulderY = groundY - personH * 0.80f - bob
-    val headY = groundY - personH * 0.92f - bob
-
-    // Ground shadow
-    fillPaint.color = Color.argb(85, 0, 0, 0)
-    canvas.drawOval(RectF(x - personH * 0.22f, groundY - 5f, x + personH * 0.22f, groundY + 7f), fillPaint)
-
-    val silhouetteColor = Color.rgb(18, 28, 25)
-    strokePaint.color = silhouetteColor
-    strokePaint.strokeWidth = (personH * 0.068f).coerceAtLeast(5f)
-
-    // Legs swinging smoothly
-    val stride = sin(phase) * personH * 0.20f * dir
-    val lift1 = (cos(phase).coerceAtLeast(0f)) * personH * 0.05f
-    val lift2 = ((-cos(phase)).coerceAtLeast(0f)) * personH * 0.05f
-    canvas.drawLine(x, hipY, x + stride, groundY - lift1, strokePaint)
-    canvas.drawLine(x, hipY, x - stride, groundY - lift2, strokePaint)
-
-    // Torso coat
-    strokePaint.strokeWidth = (personH * 0.12f).coerceAtLeast(9f)
-    canvas.drawLine(x, shoulderY, x, hipY + personH * 0.04f, strokePaint)
-
-    // Head
-    fillPaint.color = silhouetteColor
-    canvas.drawCircle(x + dir * personH * 0.02f, headY, personH * 0.078f, fillPaint)
-
-    // Arms & Umbrella
-    strokePaint.strokeWidth = (personH * 0.055f).coerceAtLeast(4f)
-    if (isRaining) {
-      val handX = x + dir * personH * 0.16f
-      val handY = shoulderY + personH * 0.12f
-      canvas.drawLine(x, shoulderY + personH * 0.03f, handX, handY, strokePaint)
-
-      // Umbrella shaft
-      val topY = headY - personH * 0.26f
-      strokePaint.color = Color.argb(210, Color.red(rimColor), Color.green(rimColor), Color.blue(rimColor))
-      strokePaint.strokeWidth = 3.2f
-      canvas.drawLine(handX, handY, handX, topY, strokePaint)
-
-      // Umbrella canopy
-      val uRadius = personH * 0.38f
-      fillPaint.color = Color.argb(220, Color.red(umbrellaColor), Color.green(umbrellaColor), Color.blue(umbrellaColor))
-      canvas.drawArc(
-        RectF(handX - uRadius, topY - uRadius * 0.55f, handX + uRadius, topY + uRadius * 0.55f),
-        180f,
-        180f,
-        true,
-        fillPaint,
-      )
-    } else {
-      // Relaxed swinging arm during clear weather
-      val armSwing = -sin(phase) * personH * 0.14f * dir
-      canvas.drawLine(x, shoulderY + personH * 0.03f, x + armSwing, hipY + personH * 0.06f, strokePaint)
-    }
+    rainyStrollRenderer.drawScene(
+      canvas = canvas,
+      width = width,
+      height = height,
+      timeSec = timeSec,
+      palette = palette,
+      isRaining = isRaining,
+      ripples = ripples,
+      walkers = walkers,
+    )
   }
 
   private fun lerpAngle(current: Float, target: Float, t: Float): Float {

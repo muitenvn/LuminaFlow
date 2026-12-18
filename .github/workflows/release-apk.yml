@@ -68,12 +68,34 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$GITHUB_WORKSPACE/my-upload-key.jks"
+            echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$GITHUB_WORKSPACE/my-upload-key.jks"
             export KEYSTORE_PATH="$GITHUB_WORKSPACE/my-upload-key.jks"
             ./gradlew assembleRelease --no-daemon
             APK_FILE=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           else
-            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            rm -f debug.keystore
+            if [ -f debug.keystore.base64 ]; then
+              python3 - << 'PY' || true
+          import base64
+          from pathlib import Path
+          raw = Path("debug.keystore.base64").read_text(encoding="utf-8-sig", errors="ignore")
+          cleaned = "".join(raw.split())
+          data = base64.b64decode(cleaned)
+          # Handle accidental double-base64 encoding if present
+          if data.startswith(b"MII"):
+              data = base64.b64decode(data)
+          Path("debug.keystore").write_bytes(data)
+          PY
+            fi
+            if ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+              echo "Warning: debug.keystore invalid or missing; generating fresh debug.keystore"
+              rm -f debug.keystore
+              keytool -genkeypair -noprompt -keystore debug.keystore \
+                -storetype PKCS12 \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
             ./gradlew assembleDebug --no-daemon
             APK_FILE=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           fi
