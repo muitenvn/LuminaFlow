@@ -1,0 +1,6 @@
+{
+  "name": "LuminaFlow",
+  "description": "Hình nền động tương tác & màn hình chờ đồ hoạ thời gian thực với sóng nước, hạt sáng, sinh vật sống động và hiệu ứng thời tiết trực tiếp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
