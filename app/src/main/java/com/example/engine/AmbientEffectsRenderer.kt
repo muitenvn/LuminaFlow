@@ -106,23 +106,50 @@ internal class AmbientEffectsRenderer {
     ripples: List<WaterRipple>,
   ) {
     val p = config.palette
-    fillPaint.shader =
-      LinearGradient(0f, 0f, 0f, height, p.bgTopHex.toInt(), p.bgBottomHex.toInt(), Shader.TileMode.CLAMP)
-    canvas.drawRect(0f, 0f, width, height, fillPaint)
-    fillPaint.shader = null
-
-    val primary = p.primaryHex.toInt()
     val secondary = p.secondaryHex.toInt()
     val accent = p.accentHex.toInt()
 
-    // Multi-layer smooth sine ocean waves
+    // Deep ocean blue gradient tinted gently with chosen palette
+    val oceanTop = blendColor(Color.rgb(22, 132, 194), secondary, 0.16f)
+    val oceanMid = blendColor(Color.rgb(10, 82, 134), p.primaryHex.toInt(), 0.10f)
+    val oceanBot = Color.rgb(4, 36, 68)
+    fillPaint.shader =
+      LinearGradient(
+        0f,
+        0f,
+        0f,
+        height,
+        intArrayOf(oceanTop, oceanMid, oceanBot),
+        floatArrayOf(0f, 0.52f, 1f),
+        Shader.TileMode.CLAMP,
+      )
+    canvas.drawRect(0f, 0f, width, height, fillPaint)
+    fillPaint.shader = null
+
+    // Underwater sunlit shimmer shafts
+    for (ray in 0..2) {
+      val rx = width * (0.22f + ray * 0.28f) + sin(timeSec * 0.35f + ray) * 28f
+      fillPaint.shader =
+        RadialGradient(
+          rx,
+          height * 0.16f,
+          minOf(width, height) * 0.55f,
+          Color.argb(46, 168, 236, 255),
+          Color.TRANSPARENT,
+          Shader.TileMode.CLAMP,
+        )
+      canvas.drawCircle(rx, height * 0.16f, minOf(width, height) * 0.55f, fillPaint)
+    }
+    fillPaint.shader = null
+
+    // Multi-layer translucent ocean swells with crest glints
     val waveCount = (5 * config.density).toInt().coerceIn(3, 8)
     for (i in 0 until waveCount) {
       val ratio = i.toFloat() / waveCount
-      val baseY = height * (0.28f + ratio * 0.58f)
-      val amp = height * (0.025f + ratio * 0.015f)
-      val freq = 2.6f + i * 0.7f
-      val speed = (0.85f + i * 0.25f) * config.speed
+      val baseY = height * (0.22f + ratio * 0.64f)
+      val amp = height * (0.022f + ratio * 0.014f)
+      val freq = 2.6f + i * 0.65f
+      val speed = (0.85f + i * 0.24f) * config.speed
 
       wavePath.reset()
       wavePath.moveTo(0f, height)
@@ -140,25 +167,39 @@ internal class AmbientEffectsRenderer {
       wavePath.lineTo(width, height)
       wavePath.close()
 
-      val layerColor = if (i % 2 == 0) primary else secondary
+      val layerBlue =
+        if (i % 2 == 0) Color.rgb(18, 122, 178) else blendColor(Color.rgb(12, 92, 148), secondary, 0.2f)
       fillPaint.color =
-        Color.argb((28 + i * 11).coerceAtMost(95), Color.red(layerColor), Color.green(layerColor), Color.blue(layerColor))
+        Color.argb((34 + i * 11).coerceAtMost(105), Color.red(layerBlue), Color.green(layerBlue), Color.blue(layerBlue))
       canvas.drawPath(wavePath, fillPaint)
 
-      // Crest highlight line
-      strokePaint.color = Color.argb(65, Color.red(accent), Color.green(accent), Color.blue(accent))
-      strokePaint.strokeWidth = 2.2f
+      // Sunlit foam/refraction crest line
+      strokePaint.color = Color.argb(85, 195, 242, 255)
+      strokePaint.strokeWidth = 2.1f
       canvas.drawPath(wavePath, strokePaint)
     }
 
-    // Touch & Wake Ripples
+    // Organic undulating water ripples (not rigid circles)
+    val crestCol = blendColor(Color.rgb(175, 240, 255), accent, 0.35f)
     for (ripple in ripples) {
-      val c = if (ripple.isSwimWake || ripple.isFootstepRipple) accent else secondary
-      strokePaint.color =
-        Color.argb((ripple.alpha * 200).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
-      strokePaint.strokeWidth = ripple.strokeWidth
-      canvas.drawCircle(ripple.x, ripple.y, ripple.radius, strokePaint)
+      WaterSurfaceDrawer.drawOrganicWaterRipple(
+        canvas = canvas,
+        ripple = ripple,
+        timeSec = timeSec,
+        crestColor = crestCol,
+        strokePaint = strokePaint,
+        path = wavePath,
+        perspectiveYScale = 0.66f,
+      )
     }
+  }
+
+  private fun blendColor(c1: Int, c2: Int, ratio: Float): Int {
+    val t = ratio.coerceIn(0f, 1f)
+    val r = (Color.red(c1) * (1f - t) + Color.red(c2) * t).toInt().coerceIn(0, 255)
+    val g = (Color.green(c1) * (1f - t) + Color.green(c2) * t).toInt().coerceIn(0, 255)
+    val b = (Color.blue(c1) * (1f - t) + Color.blue(c2) * t).toInt().coerceIn(0, 255)
+    return Color.rgb(r, g, b)
   }
 
   fun drawParticleField(
@@ -216,11 +257,15 @@ internal class AmbientEffectsRenderer {
     }
 
     for (ripple in ripples) {
-      val c = pal.accentHex.toInt()
-      strokePaint.color =
-        Color.argb((ripple.alpha * 145).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
-      strokePaint.strokeWidth = ripple.strokeWidth
-      canvas.drawCircle(ripple.x, ripple.y, ripple.radius, strokePaint)
+      WaterSurfaceDrawer.drawOrganicWaterRipple(
+        canvas = canvas,
+        ripple = ripple,
+        timeSec = 0f,
+        crestColor = pal.accentHex.toInt(),
+        strokePaint = strokePaint,
+        path = wavePath,
+        perspectiveYScale = 0.85f,
+      )
     }
   }
 
@@ -279,11 +324,15 @@ internal class AmbientEffectsRenderer {
     }
 
     for (ripple in ripples) {
-      val c = pal.accentHex.toInt()
-      strokePaint.color =
-        Color.argb((ripple.alpha * 150).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
-      strokePaint.strokeWidth = ripple.strokeWidth
-      canvas.drawCircle(ripple.x, ripple.y, ripple.radius, strokePaint)
+      WaterSurfaceDrawer.drawOrganicWaterRipple(
+        canvas = canvas,
+        ripple = ripple,
+        timeSec = timeSec,
+        crestColor = pal.accentHex.toInt(),
+        strokePaint = strokePaint,
+        path = wavePath,
+        perspectiveYScale = 0.85f,
+      )
     }
   }
 }

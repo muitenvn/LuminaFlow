@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import com.example.model.ColorPalettePreset
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -43,47 +44,61 @@ internal class RainyStrollRenderer {
     ripples: List<WaterRipple>,
     walkers: List<WalkerPerson>,
   ) {
-    // 1. Atmospheric twilight sky gradient + subtle crescent moon
+    val horizonY = height * 0.66f
+    val primary = palette.primaryHex.toInt()
+    val secondary = palette.secondaryHex.toInt()
+    val accent = palette.accentHex.toInt()
+
+    // 1. Luminous twilight cobalt-to-sunset-amber sky (rich blue-hour contrast, never pitch black!)
     fillPaint.shader =
       LinearGradient(
         0f,
         0f,
         0f,
-        height,
-        palette.bgTopHex.toInt(),
-        palette.bgBottomHex.toInt(),
+        horizonY + 24f,
+        intArrayOf(
+          Color.rgb(24, 58, 118),
+          Color.rgb(48, 102, 168),
+          Color.rgb(122, 158, 198),
+          Color.rgb(214, 174, 148),
+        ),
+        floatArrayOf(0f, 0.45f, 0.80f, 1f),
         Shader.TileMode.CLAMP,
       )
-    canvas.drawRect(0f, 0f, width, height, fillPaint)
+    canvas.drawRect(0f, 0f, width, horizonY + 24f, fillPaint)
     fillPaint.shader = null
 
-    val horizonY = height * 0.67f
-    val primary = palette.primaryHex.toInt()
-    val secondary = palette.secondaryHex.toInt()
-    val accent = palette.accentHex.toInt()
+    // High-altitude dusk stars
+    for (i in 0..16) {
+      val sx = width * (((i * 67 + 13) % 100) / 100f)
+      val sy = horizonY * (((i * 37 + 9) % 45) / 100f)
+      val alpha = (85 + sin(timeSec * 2f + i) * 55f).toInt().coerceIn(25, 150)
+      fillPaint.color = Color.argb(alpha, 232, 245, 255)
+      canvas.drawCircle(sx, sy, 1.5f, fillPaint)
+    }
 
-    // Soft moon halo in night sky
+    // Soft glowing crescent moon in twilight blue sky
     val moonX = width * 0.78f
-    val moonY = height * 0.18f
-    val moonR = minOf(width, height) * 0.09f
+    val moonY = height * 0.17f
+    val moonR = minOf(width, height) * 0.082f
     fillPaint.shader =
       RadialGradient(
         moonX,
         moonY,
-        moonR * 2.6f,
-        Color.argb(65, Color.red(accent), Color.green(accent), Color.blue(accent)),
+        moonR * 2.8f,
+        Color.argb(95, 224, 244, 255),
         Color.TRANSPARENT,
         Shader.TileMode.CLAMP,
       )
-    canvas.drawCircle(moonX, moonY, moonR * 2.6f, fillPaint)
+    canvas.drawCircle(moonX, moonY, moonR * 2.8f, fillPaint)
     fillPaint.shader = null
-    fillPaint.color = Color.argb(190, Color.red(accent), Color.green(accent), Color.blue(accent))
+    fillPaint.color = Color.rgb(248, 252, 255)
     canvas.drawCircle(moonX, moonY, moonR * 0.42f, fillPaint)
 
-    // 2. Depth-layered city skyline
+    // 2. Depth-layered evening skyline
     drawDepthSkyline(canvas, width, height, horizonY, primary, secondary)
 
-    // 3. Realistic evening promenade & reflective stone avenue
+    // 3. Riverside promenade & ocean-blue water reflection pools
     drawPerspectiveBoulevard(canvas, width, height, horizonY, timeSec, primary, secondary)
 
     // 4. Volumetric glowing streetlamps
@@ -92,32 +107,35 @@ internal class RainyStrollRenderer {
       drawStreetLamp3D(canvas, lx, horizonY, height, timeSec, accent)
     }
 
-    // 5. Perspective shimmer ripples from footsteps & touch
+    // 5. Organic perspective water ripples on wet stone / puddles
     for (ripple in ripples) {
       val ry = ripple.y.coerceAtLeast(horizonY + 12f)
-      val depthRatio = ((ry - horizonY) / (height - horizonY)).coerceIn(0.2f, 1.2f)
-      val col = if (ripple.isFootstepRipple) accent else secondary
-      strokePaint.color =
-        Color.argb(
-          (ripple.alpha * 180).toInt().coerceIn(0, 255),
-          Color.red(col),
-          Color.green(col),
-          Color.blue(col),
+      val depthRatio = ((ry - horizonY) / (height - horizonY)).coerceIn(0.25f, 1.2f)
+      val scaledRipple =
+        ripple.copy(
+          y = ry,
+          radius = ripple.radius * (0.55f + depthRatio * 0.55f),
+          strokeWidth = ripple.strokeWidth * (0.65f + depthRatio * 0.45f),
         )
-      strokePaint.strokeWidth = ripple.strokeWidth * (0.6f + depthRatio * 0.5f)
-      canvas.save()
-      canvas.scale(1.45f, 0.36f, ripple.x, ry)
-      canvas.drawCircle(ripple.x, ry, ripple.radius * (0.55f + depthRatio * 0.55f), strokePaint)
-      canvas.restore()
+      val crest = if (ripple.isFootstepRipple) Color.rgb(198, 240, 255) else blendColor(Color.rgb(175, 232, 255), secondary, 0.3f)
+      WaterSurfaceDrawer.drawOrganicWaterRipple(
+        canvas = canvas,
+        ripple = scaledRipple,
+        timeSec = timeSec,
+        crestColor = crest,
+        strokePaint = strokePaint,
+        path = path,
+        perspectiveYScale = 0.34f,
+      )
     }
 
     // 6. Depth-sort walkers far -> near
     val sortedWalkers = walkers.sortedByDescending { it.zDepth }
-    val basePersonH = minOf(width, height) * 0.26f
+    val basePersonH = minOf(width, height) * 0.27f
 
     for (w in sortedWalkers) {
       val depthScale = (1.12f / w.zDepth).coerceIn(0.68f, 1.28f)
-      val groundY = horizonY + (height - horizonY) * ((w.yRatio - 0.65f) * 2.4f).coerceIn(0.16f, 0.86f)
+      val groundY = horizonY + (height - horizonY) * ((w.yRatio - 0.65f) * 2.4f).coerceIn(0.18f, 0.86f)
       val personH = basePersonH * w.scale * depthScale
 
       val nearestLampX = if (kotlin.math.abs(w.x - lampXs[0]) < kotlin.math.abs(w.x - lampXs[1])) lampXs[0] else lampXs[1]
@@ -147,11 +165,11 @@ internal class RainyStrollRenderer {
     primary: Int,
     secondary: Int,
   ) {
-    fillPaint.color = Color.argb(115, 11, 20, 18)
+    fillPaint.color = Color.argb(150, 34, 60, 96)
     val farCount = 11
     val fw = width / farCount
     for (i in 0 until farCount) {
-      val bh = height * (0.13f + ((i * 29 + 7) % 17) * 0.012f)
+      val bh = height * (0.12f + ((i * 29 + 7) % 17) * 0.011f)
       canvas.drawRect(i * fw + 1f, horizonY - bh, (i + 1) * fw - 1f, horizonY, fillPaint)
     }
 
@@ -160,13 +178,13 @@ internal class RainyStrollRenderer {
     for (i in 0 until midCount) {
       val left = i * mw + 4f
       val right = (i + 1) * mw - 4f
-      val bh = height * (0.09f + ((i * 41) % 13) * 0.011f)
+      val bh = height * (0.09f + ((i * 41) % 13) * 0.010f)
       val top = horizonY - bh
-      fillPaint.color = Color.argb(185, 8, 15, 13)
+      fillPaint.color = Color.argb(215, 22, 40, 66)
       canvas.drawRect(left, top, right, horizonY, fillPaint)
 
-      val winColor = if (i % 2 == 0) primary else secondary
-      fillPaint.color = Color.argb(54, Color.red(winColor), Color.green(winColor), Color.blue(winColor))
+      val winColor = if (i % 2 == 0) Color.rgb(255, 212, 134) else secondary
+      fillPaint.color = Color.argb(120, Color.red(winColor), Color.green(winColor), Color.blue(winColor))
       val cols = 3
       val rows = 4
       val cellW = (right - left) / (cols + 1)
@@ -194,62 +212,65 @@ internal class RainyStrollRenderer {
   ) {
     val groundH = height - horizonY
 
+    // Wet slate-blue stone promenade
     fillPaint.shader =
       LinearGradient(
         0f,
         horizonY,
         0f,
         height,
-        Color.argb(242, 12, 22, 19),
-        Color.argb(255, 4, 8, 7),
+        Color.rgb(34, 62, 92),
+        Color.rgb(16, 36, 58),
         Shader.TileMode.CLAMP,
       )
     canvas.drawRect(0f, horizonY, width, height, fillPaint)
     fillPaint.shader = null
 
     val curbY = horizonY + groundH * 0.14f
-    fillPaint.color = Color.argb(165, 16, 28, 24)
+    fillPaint.color = Color.argb(185, 44, 76, 108)
     canvas.drawRect(0f, horizonY, width, curbY, fillPaint)
-    strokePaint.color = Color.argb(52, Color.red(primary), Color.green(primary), Color.blue(primary))
+    strokePaint.color = Color.argb(95, 165, 224, 255)
     strokePaint.strokeWidth = 2.2f
     canvas.drawLine(0f, curbY, width, curbY, strokePaint)
 
     for (step in 1..6) {
       val t = step / 6f
       val y = curbY + (height - curbY) * (t * t)
-      strokePaint.color = Color.argb((10 + step * 3).coerceAtMost(28), 180, 210, 200)
+      strokePaint.color = Color.argb((18 + step * 4).coerceAtMost(42), 185, 224, 250)
       strokePaint.strokeWidth = 1.0f + t
       canvas.drawLine(0f, y, width, y, strokePaint)
     }
 
+    // Ocean-blue reflective water sheen along promenade edge
     fillPaint.shader =
       LinearGradient(
         0f,
-        horizonY - 18f,
+        horizonY - 12f,
         0f,
-        horizonY + groundH * 0.24f,
+        horizonY + groundH * 0.25f,
         intArrayOf(
           Color.TRANSPARENT,
-          Color.argb(42, Color.red(secondary), Color.green(secondary), Color.blue(secondary)),
+          Color.argb(72, 68, 168, 228),
           Color.TRANSPARENT,
         ),
         floatArrayOf(0f, 0.45f, 1f),
         Shader.TileMode.CLAMP,
       )
-    canvas.drawRect(0f, horizonY - 18f, width, horizonY + groundH * 0.24f, fillPaint)
+    canvas.drawRect(0f, horizonY - 12f, width, horizonY + groundH * 0.25f, fillPaint)
     fillPaint.shader = null
 
+    // Ocean-blue wet stone mirror puddles
     for (p in 0..3) {
       val px = width * (0.16f + p * 0.23f) + sin(timeSec * 0.4f + p) * 8f
       val py = curbY + (height - curbY) * (0.28f + (p % 2) * 0.34f)
-      val rx = width * (0.11f + (p % 2) * 0.05f)
-      val ry = rx * 0.20f
+      val rx = width * (0.12f + (p % 2) * 0.05f)
+      val ry = rx * 0.21f
       fillPaint.shader =
         RadialGradient(
           px,
           py,
           rx,
-          Color.argb(38, Color.red(secondary), Color.green(secondary), Color.blue(secondary)),
+          Color.argb(75, 58, 168, 232),
           Color.TRANSPARENT,
           Shader.TileMode.CLAMP,
         )
@@ -271,10 +292,10 @@ internal class RainyStrollRenderer {
   ) {
     val lampTopY = horizonY - height * 0.24f
 
-    strokePaint.color = Color.rgb(22, 34, 30)
+    strokePaint.color = Color.rgb(32, 46, 62)
     strokePaint.strokeWidth = 7f
     canvas.drawLine(lx, horizonY + 4f, lx, lampTopY, strokePaint)
-    strokePaint.color = Color.argb(95, 255, 220, 160)
+    strokePaint.color = Color.argb(120, 255, 224, 168)
     strokePaint.strokeWidth = 2f
     canvas.drawLine(lx + 1.8f, horizonY, lx + 1.8f, lampTopY, strokePaint)
 
@@ -290,7 +311,7 @@ internal class RainyStrollRenderer {
         lampTopY,
         lx,
         horizonY + height * 0.14f,
-        Color.argb(64, 255, 220, 145),
+        Color.argb(68, 255, 224, 152),
         Color.TRANSPARENT,
         Shader.TileMode.CLAMP,
       )
@@ -303,24 +324,24 @@ internal class RainyStrollRenderer {
         lx,
         lampTopY,
         haloR,
-        Color.argb(150, 255, 224, 152),
+        Color.argb(165, 255, 226, 156),
         Color.TRANSPARENT,
         Shader.TileMode.CLAMP,
       )
     canvas.drawCircle(lx, lampTopY, haloR, fillPaint)
     fillPaint.shader = null
 
-    fillPaint.color = Color.rgb(255, 238, 190)
+    fillPaint.color = Color.rgb(255, 240, 198)
     canvas.drawCircle(lx, lampTopY, 6.5f, fillPaint)
 
     for (r in 0..6) {
       val ry = horizonY + 14f + r * 20f
       val rw = 12f + r * 9.5f + sin(timeSec * 3.2f + r * 0.9f) * 6f
-      fillPaint.color = Color.argb((72 - r * 9).coerceAtLeast(10), 255, 218, 140)
+      fillPaint.color = Color.argb((84 - r * 10).coerceAtLeast(12), 255, 220, 148)
       canvas.drawRoundRect(RectF(lx - rw, ry, lx + rw, ry + 5f), 4f, 4f, fillPaint)
     }
 
-    fillPaint.color = Color.argb(130, Color.red(accent), Color.green(accent), Color.blue(accent))
+    fillPaint.color = Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent))
     canvas.drawOval(RectF(lx - 11f, lampTopY - 9f, lx + 11f, lampTopY - 2f), fillPaint)
   }
 
@@ -340,23 +361,27 @@ internal class RainyStrollRenderer {
         x,
         groundY,
         x,
-        groundY + personH * 0.52f,
-        Color.argb(72, Color.red(coatColor), Color.green(coatColor), Color.blue(coatColor)),
+        groundY + personH * 0.50f,
+        Color.argb(82, Color.red(coatColor), Color.green(coatColor), Color.blue(coatColor)),
         Color.TRANSPARENT,
         Shader.TileMode.CLAMP,
       )
     val stride = sin(phase) * personH * 0.14f * dir
     canvas.drawOval(
-      RectF(x - personH * 0.12f + sway, groundY + 2f, x + personH * 0.12f + sway, groundY + personH * 0.36f),
+      RectF(x - personH * 0.12f + sway, groundY + 2f, x + personH * 0.12f + sway, groundY + personH * 0.34f),
       fillPaint,
     )
     canvas.drawOval(
-      RectF(x + stride - personH * 0.06f, groundY + 2f, x + stride + personH * 0.06f, groundY + personH * 0.44f),
+      RectF(x + stride - personH * 0.06f, groundY + 2f, x + stride + personH * 0.06f, groundY + personH * 0.42f),
       fillPaint,
     )
     fillPaint.shader = null
   }
 
+  /**
+   * Sculpted 2.5D stylized human character using anatomical tapered limb polygons,
+   * 3/4 face/head profile with layered hair, structured lapel coat, and a 3D-projected lantern.
+   */
   private fun drawDetailedWalker25D(
     canvas: Canvas,
     x: Float,
@@ -370,76 +395,100 @@ internal class RainyStrollRenderer {
     timeSec: Float,
   ) {
     val bob = kotlin.math.abs(sin(phase)) * personH * 0.026f
-    val lean = dir * personH * 0.032f
+    val lean = dir * personH * 0.028f
 
-    val hipX = x + lean * 0.45f
-    val hipY = groundY - personH * 0.47f - bob
-    val waistX = x + lean * 0.65f
-    val waistY = groundY - personH * 0.58f - bob
-    val shoulderX = x + lean * 0.92f
-    val shoulderY = groundY - personH * 0.80f - bob
+    val hipX = x + lean * 0.40f
+    val hipY = groundY - personH * 0.46f - bob
+    val waistX = x + lean * 0.62f
+    val waistY = groundY - personH * 0.57f - bob
+    val chestX = x + lean * 0.80f
+    val chestY = groundY - personH * 0.72f - bob
+    val shoulderX = x + lean * 0.90f
+    val shoulderY = groundY - personH * 0.785f - bob
     val neckX = shoulderX + dir * personH * 0.015f
-    val neckY = groundY - personH * 0.855f - bob
-    val headX = neckX + dir * personH * 0.02f
-    val headY = groundY - personH * 0.925f - bob
+    val neckY = groundY - personH * 0.835f - bob
+    val headX = neckX + dir * personH * 0.024f
+    val headY = groundY - personH * 0.910f - bob
 
-    fillPaint.color = Color.argb(105, 0, 0, 0)
-    canvas.drawOval(RectF(x - personH * 0.21f, groundY - 5f, x + personH * 0.21f, groundY + 7f), fillPaint)
+    // Soft contact shadow on wet stone
+    fillPaint.color = Color.argb(120, 4, 14, 28)
+    canvas.drawOval(RectF(x - personH * 0.22f, groundY - 5f, x + personH * 0.22f, groundY + 7f), fillPaint)
 
-    val depthFade = (1f - (zDepth - 0.85f) * 0.22f).coerceIn(0.65f, 1f)
-    val coatBase = shadeColor(walker.coatColor, 1.0f * depthFade)
-    val coatShadow = shadeColor(walker.coatColor, 0.56f * depthFade)
-    val coatRim = blendColor(walker.coatColor, Color.rgb(255, 224, 165), 0.48f)
-    val farLimbColor = shadeColor(walker.coatColor, 0.44f * depthFade)
-    val nearLimbColor = shadeColor(walker.coatColor, 0.78f * depthFade)
-    val skinTone = shadeColor(Color.rgb(218, 176, 152), depthFade)
+    val depthFade = (1f - (zDepth - 0.85f) * 0.16f).coerceIn(0.75f, 1f)
+    val coatBase = shadeColor(walker.coatColor, 1.08f * depthFade)
+    val coatShadow = shadeColor(walker.coatColor, 0.64f * depthFade)
+    val coatHighlight = blendColor(coatBase, Color.rgb(255, 228, 175), 0.36f)
+    val pantsNear = shadeColor(Color.rgb(44, 64, 94), depthFade)
+    val pantsFar = shadeColor(Color.rgb(30, 44, 68), depthFade)
+    val skinTone = shadeColor(Color.rgb(236, 194, 168), depthFade)
+    val skinShadow = shadeColor(Color.rgb(198, 148, 124), depthFade)
 
-    // 1. Far Leg
-    drawArticulatedLeg(
+    // 1. Far Leg (anatomically tapered thigh & calf + styled shoe)
+    drawSculptedLeg(
       canvas = canvas,
-      hipX = hipX - dir * personH * 0.02f,
+      hipX = hipX - dir * personH * 0.020f,
       hipY = hipY,
       groundY = groundY,
       personH = personH,
       phase = phase + PI.toFloat(),
       dir = dir,
-      color = farLimbColor,
-      bootColor = Color.rgb(16, 20, 24),
+      trouserColor = pantsFar,
+      bootColor = Color.rgb(24, 30, 40),
     )
 
-    // 2. Far Arm
-    drawArticulatedArm(
+    // 2. Far Arm (tapered sleeve + forearm + hand)
+    drawSculptedArm(
       canvas = canvas,
-      shoulderX = shoulderX - dir * personH * 0.025f,
-      shoulderY = shoulderY + personH * 0.025f,
+      shoulderX = shoulderX - dir * personH * 0.030f,
+      shoulderY = shoulderY + personH * 0.022f,
       personH = personH,
       swingPhase = phase,
       dir = dir,
       holdsLantern = false,
-      sleeveColor = farLimbColor,
-      handColor = shadeColor(skinTone, 0.82f),
+      sleeveColor = coatShadow,
+      handColor = skinShadow,
     )
 
-    // 3. Flowing Scarf
+    // 3. Flowing Scarf Tail behind shoulders
     drawFlowingScarf(canvas, neckX, neckY, personH, phase, dir, walker.scarfColor, depthFade)
 
-    // 4. 3D-Shaded Trench Coat / Jacket Torso
-    val hemY = groundY - personH * (if (walker.styleVariant % 2 == 0) 0.25f else 0.34f) - bob * 0.6f
-    val coatSwing = -sin(phase) * personH * 0.035f - dir * personH * 0.055f
-    val shoulderHalf = personH * 0.095f
+    // 4. Sculpted Torso, Inner Sweater & 3D Coat with Lapels
+    val isLongCoat = walker.styleVariant % 2 == 0
+    val hemY = groundY - personH * (if (isLongCoat) 0.27f else 0.41f) - bob * 0.6f
+    val coatSwing = -sin(phase) * personH * 0.038f - dir * personH * 0.055f
+    val shoulderHalf = personH * 0.098f
     val waistHalf = personH * 0.068f
-    val hemHalf = personH * (if (walker.styleVariant % 2 == 0) 0.145f else 0.115f)
+    val hemHalf = personH * (if (isLongCoat) 0.135f else 0.095f)
 
+    // Inner knit shirt / turtleneck core at chest
     path.reset()
-    path.moveTo(shoulderX - shoulderHalf, shoulderY)
-    path.quadTo(shoulderX, shoulderY - personH * 0.025f, shoulderX + shoulderHalf, shoulderY)
-    path.quadTo(waistX + waistHalf * 1.05f, waistY, x + hemHalf + coatSwing * 0.4f, hemY)
+    path.moveTo(neckX - personH * 0.045f, shoulderY)
+    path.lineTo(neckX + personH * 0.045f, shoulderY)
+    path.lineTo(chestX + personH * 0.032f, chestY + personH * 0.04f)
+    path.lineTo(chestX - personH * 0.032f, chestY + personH * 0.04f)
+    path.close()
+    fillPaint.color = shadeColor(Color.rgb(232, 238, 244), depthFade)
+    canvas.drawPath(path, fillPaint)
+
+    // Main sculpted coat silhouette
+    path.reset()
+    path.moveTo(shoulderX - shoulderHalf, shoulderY + personH * 0.015f)
+    path.quadTo(shoulderX, shoulderY - personH * 0.025f, shoulderX + shoulderHalf, shoulderY + personH * 0.015f)
+    path.cubicTo(
+      waistX + waistHalf * 1.1f, waistY,
+      x + hemHalf + coatSwing * 0.35f, (waistY + hemY) * 0.52f,
+      x + hemHalf + coatSwing * 0.45f, hemY,
+    )
     path.quadTo(x + coatSwing * 0.5f, hemY + personH * 0.022f, x - hemHalf + coatSwing, hemY)
-    path.quadTo(waistX - waistHalf * 1.05f, waistY, shoulderX - shoulderHalf, shoulderY)
+    path.cubicTo(
+      x - hemHalf + coatSwing * 0.7f, (waistY + hemY) * 0.52f,
+      waistX - waistHalf * 1.1f, waistY,
+      shoulderX - shoulderHalf, shoulderY + personH * 0.015f,
+    )
     path.close()
 
-    val gradLeft = if (lightDir > 0f) coatShadow else coatRim
-    val gradRight = if (lightDir > 0f) coatRim else coatShadow
+    val gradLeft = if (lightDir > 0f) coatShadow else coatHighlight
+    val gradRight = if (lightDir > 0f) coatHighlight else coatShadow
     fillPaint.shader =
       LinearGradient(
         shoulderX - hemHalf,
@@ -453,83 +502,72 @@ internal class RainyStrollRenderer {
     canvas.drawPath(path, fillPaint)
     fillPaint.shader = null
 
-    strokePaint.color = Color.argb(110, 255, 232, 185)
-    strokePaint.strokeWidth = (personH * 0.011f).coerceAtLeast(1.4f)
+    // Coat rim highlight & lapel V-line
+    strokePaint.color = Color.argb(125, 255, 236, 198)
+    strokePaint.strokeWidth = (personH * 0.010f).coerceAtLeast(1.3f)
     canvas.drawPath(path, strokePaint)
 
-    strokePaint.color = Color.argb(165, 14, 18, 22)
-    strokePaint.strokeWidth = (personH * 0.018f).coerceAtLeast(2f)
-    canvas.drawLine(waistX - waistHalf, waistY, waistX + waistHalf, waistY, strokePaint)
+    // Lapel fold facing direction
+    fillPaint.color = coatHighlight
+    path.reset()
+    path.moveTo(neckX + dir * personH * 0.015f, shoulderY + personH * 0.01f)
+    path.lineTo(chestX + dir * personH * 0.055f, chestY)
+    path.lineTo(chestX + dir * personH * 0.015f, chestY + personH * 0.045f)
+    path.close()
+    canvas.drawPath(path, fillPaint)
 
-    // 5. Near Leg
-    drawArticulatedLeg(
+    // Waist belt + buckle accent
+    strokePaint.color = Color.rgb(28, 34, 42)
+    strokePaint.strokeWidth = (personH * 0.020f).coerceAtLeast(2.2f)
+    canvas.drawLine(waistX - waistHalf, waistY, waistX + waistHalf, waistY, strokePaint)
+    fillPaint.color = Color.rgb(235, 198, 120)
+    canvas.drawRect(
+      waistX + dir * personH * 0.012f - 3f,
+      waistY - 3f,
+      waistX + dir * personH * 0.012f + 4f,
+      waistY + 3f,
+      fillPaint,
+    )
+
+    // 5. Near Leg (overlapping front trouser & boot)
+    drawSculptedLeg(
       canvas = canvas,
-      hipX = hipX + dir * personH * 0.015f,
+      hipX = hipX + dir * personH * 0.018f,
       hipY = hipY,
       groundY = groundY,
       personH = personH,
       phase = phase,
       dir = dir,
-      color = nearLimbColor,
-      bootColor = Color.rgb(26, 33, 38),
+      trouserColor = pantsNear,
+      bootColor = Color.rgb(36, 44, 58),
     )
 
-    // 6. Neck, Head, Hair & Scarf collar
-    strokePaint.color = skinTone
-    strokePaint.strokeWidth = (personH * 0.045f).coerceAtLeast(4f)
-    canvas.drawLine(shoulderX, shoulderY, headX, headY + personH * 0.04f, strokePaint)
-
-    val headR = personH * 0.068f
-    fillPaint.shader =
-      RadialGradient(
-        headX + lightDir * headR * 0.35f,
-        headY - headR * 0.25f,
-        headR * 1.35f,
-        skinTone,
-        shadeColor(skinTone, 0.62f),
-        Shader.TileMode.CLAMP,
-      )
-    canvas.drawOval(
-      RectF(headX - headR * 0.88f, headY - headR * 1.05f, headX + headR * 0.92f, headY + headR * 0.98f),
-      fillPaint,
-    )
-    fillPaint.shader = null
-
-    fillPaint.color = Color.rgb(19, 25, 29)
-    path.reset()
-    path.addArc(
-      RectF(headX - headR * 0.96f, headY - headR * 1.12f, headX + headR * 0.96f, headY + headR * 0.6f),
-      if (dir > 0f) 145f else -10f,
-      215f,
-    )
-    canvas.drawPath(path, fillPaint)
-    if (walker.styleVariant % 2 == 0) {
-      canvas.drawOval(
-        RectF(
-          headX - dir * headR * 0.95f - headR * 0.45f,
-          headY - headR * 0.35f,
-          headX - dir * headR * 0.25f + headR * 0.3f,
-          headY + headR * 1.15f,
-        ),
-        fillPaint,
-      )
-    }
-
-    fillPaint.color = shadeColor(walker.scarfColor, depthFade)
-    canvas.drawRoundRect(
-      RectF(neckX - headR * 0.85f, neckY - personH * 0.022f, neckX + headR * 0.85f, neckY + personH * 0.032f),
-      8f,
-      8f,
-      fillPaint,
+    // 6. Neck + 3/4 Profile Head + Facial Contour + Sculpted Hair
+    drawHeadAndHair(
+      canvas = canvas,
+      shoulderX = shoulderX,
+      shoulderY = shoulderY,
+      neckX = neckX,
+      neckY = neckY,
+      headX = headX,
+      headY = headY,
+      personH = personH,
+      dir = dir,
+      lightDir = lightDir,
+      skinTone = skinTone,
+      skinShadow = skinShadow,
+      scarfColor = shadeColor(walker.scarfColor, depthFade),
+      styleVariant = walker.styleVariant,
+      phase = phase,
     )
 
     // 7. Near Arm (+ True 3D-Projected Swinging Hand Lantern on foreground walkers!)
     val holdsLantern = walker.styleVariant % 2 == 0
     val handPoint =
-      drawArticulatedArm(
+      drawSculptedArm(
         canvas = canvas,
-        shoulderX = shoulderX + dir * personH * 0.015f,
-        shoulderY = shoulderY + personH * 0.025f,
+        shoulderX = shoulderX + dir * personH * 0.018f,
+        shoulderY = shoulderY + personH * 0.022f,
         personH = personH,
         swingPhase = phase + PI.toFloat(),
         dir = dir,
@@ -551,7 +589,145 @@ internal class RainyStrollRenderer {
     }
   }
 
-  private fun drawArticulatedLeg(
+  private fun drawHeadAndHair(
+    canvas: Canvas,
+    shoulderX: Float,
+    shoulderY: Float,
+    neckX: Float,
+    neckY: Float,
+    headX: Float,
+    headY: Float,
+    personH: Float,
+    dir: Float,
+    lightDir: Float,
+    skinTone: Int,
+    skinShadow: Int,
+    scarfColor: Int,
+    styleVariant: Int,
+    phase: Float,
+  ) {
+    // Neck column
+    val neckW = personH * 0.024f
+    fillPaint.color = skinShadow
+    canvas.drawRoundRect(
+      RectF(neckX - neckW, headY + personH * 0.02f, neckX + neckW, shoulderY + personH * 0.02f),
+      neckW,
+      neckW,
+      fillPaint,
+    )
+
+    // Scarf wrap around collar
+    fillPaint.color = scarfColor
+    canvas.drawRoundRect(
+      RectF(
+        neckX - personH * 0.056f,
+        neckY - personH * 0.022f,
+        neckX + personH * 0.056f,
+        neckY + personH * 0.030f,
+      ),
+      10f,
+      10f,
+      fillPaint,
+    )
+
+    val headR = personH * 0.068f
+    val hairCol =
+      when (styleVariant % 4) {
+        0 -> Color.rgb(34, 28, 36)
+        1 -> Color.rgb(72, 44, 34)
+        2 -> Color.rgb(42, 34, 48)
+        else -> Color.rgb(28, 32, 42)
+      }
+
+    // Back hair / flowing ponytail for even variants
+    if (styleVariant % 2 == 0) {
+      val hairSway = sin(phase * 1.1f) * headR * 0.25f
+      fillPaint.color = hairCol
+      path.reset()
+      path.moveTo(headX - dir * headR * 0.55f, headY - headR * 0.45f)
+      path.cubicTo(
+        headX - dir * headR * 1.45f,
+        headY - headR * 0.10f,
+        headX - dir * headR * 1.55f + hairSway,
+        headY + headR * 0.95f,
+        headX - dir * headR * 0.72f + hairSway,
+        headY + headR * 1.38f,
+      )
+      path.quadTo(
+        headX - dir * headR * 0.35f,
+        headY + headR * 0.65f,
+        headX - dir * headR * 0.25f,
+        headY + headR * 0.10f,
+      )
+      path.close()
+      canvas.drawPath(path, fillPaint)
+    }
+
+    // Sculpted 3/4 head silhouette with chin & subtle nose bridge
+    canvas.save()
+    canvas.translate(headX, headY)
+    canvas.scale(dir, 1f)
+
+    path.reset()
+    path.moveTo(0f, -headR * 1.04f) // crown
+    path.cubicTo(headR * 0.76f, -headR * 1.02f, headR * 0.92f, -headR * 0.32f, headR * 0.88f, -headR * 0.05f) // brow
+    path.lineTo(headR * 1.02f, headR * 0.18f) // nose tip
+    path.lineTo(headR * 0.84f, headR * 0.30f) // under nose
+    path.quadTo(headR * 0.82f, headR * 0.74f, headR * 0.38f, headR * 0.98f) // chin
+    path.quadTo(-headR * 0.55f, headR * 0.96f, -headR * 0.78f, headR * 0.15f) // jaw & back
+    path.cubicTo(-headR * 0.88f, -headR * 0.55f, -headR * 0.52f, -headR * 1.05f, 0f, -headR * 1.04f)
+    path.close()
+
+    fillPaint.shader =
+      RadialGradient(
+        headR * 0.35f * (lightDir * dir),
+        -headR * 0.25f,
+        headR * 1.35f,
+        skinTone,
+        skinShadow,
+        Shader.TileMode.CLAMP,
+      )
+    canvas.drawPath(path, fillPaint)
+    fillPaint.shader = null
+
+    // Crisp eye + brow detail so face clearly reads as human!
+    fillPaint.color = Color.rgb(34, 30, 38)
+    canvas.drawOval(RectF(headR * 0.42f, -headR * 0.12f, headR * 0.62f, headR * 0.04f), fillPaint)
+    strokePaint.color = hairCol
+    strokePaint.strokeWidth = (headR * 0.10f).coerceAtLeast(1.2f)
+    canvas.drawLine(headR * 0.36f, -headR * 0.22f, headR * 0.66f, -headR * 0.24f, strokePaint)
+
+    // Soft cheek blush
+    fillPaint.color = Color.argb(65, 232, 118, 122)
+    canvas.drawCircle(headR * 0.34f, headR * 0.26f, headR * 0.18f, fillPaint)
+
+    // Sculpted hair crown & bangs framing the forehead
+    fillPaint.color = hairCol
+    path.reset()
+    path.moveTo(headR * 0.92f, -headR * 0.24f)
+    path.quadTo(headR * 0.98f, -headR * 0.95f, headR * 0.10f, -headR * 1.15f)
+    path.cubicTo(-headR * 0.78f, -headR * 1.15f, -headR * 1.00f, -headR * 0.35f, -headR * 0.80f, headR * 0.38f)
+    path.lineTo(-headR * 0.34f, headR * 0.26f)
+    path.quadTo(-headR * 0.16f, -headR * 0.24f, headR * 0.18f, -headR * 0.38f)
+    path.quadTo(headR * 0.56f, -headR * 0.48f, headR * 0.92f, -headR * 0.24f)
+    path.close()
+    canvas.drawPath(path, fillPaint)
+
+    // Hair highlight rim
+    strokePaint.color = Color.argb(95, 198, 224, 255)
+    strokePaint.strokeWidth = (headR * 0.08f).coerceAtLeast(1.2f)
+    canvas.drawArc(
+      RectF(-headR * 0.84f, -headR * 1.12f, headR * 0.86f, headR * 0.4f),
+      -155f,
+      110f,
+      false,
+      strokePaint,
+    )
+
+    canvas.restore()
+  }
+
+  private fun drawSculptedLeg(
     canvas: Canvas,
     hipX: Float,
     hipY: Float,
@@ -559,14 +735,14 @@ internal class RainyStrollRenderer {
     personH: Float,
     phase: Float,
     dir: Float,
-    color: Int,
+    trouserColor: Int,
     bootColor: Int,
   ) {
     val legLen = groundY - hipY
     val thighLen = legLen * 0.52f
     val shinLen = legLen * 0.48f
 
-    val swing = sin(phase) * 0.46f * dir
+    val swing = sin(phase) * 0.48f * dir
     val kneeBend = (cos(phase).coerceAtLeast(0f)) * 0.58f
     val thighAngle = (PI.toFloat() / 2f) - swing
     val kneeX = hipX + cos(thighAngle) * thighLen
@@ -574,32 +750,59 @@ internal class RainyStrollRenderer {
 
     val shinAngle = thighAngle + dir * kneeBend
     val ankleX = kneeX + cos(shinAngle) * shinLen
-    val ankleY = (kneeY + sin(shinAngle) * shinLen).coerceAtMost(groundY - personH * 0.02f)
+    val ankleY = (kneeY + sin(shinAngle) * shinLen).coerceAtMost(groundY - personH * 0.025f)
 
-    strokePaint.color = color
-    strokePaint.strokeWidth = (personH * 0.068f).coerceAtLeast(5.5f)
-    canvas.drawLine(hipX, hipY, kneeX, kneeY, strokePaint)
+    // Thigh tapered polygon
+    drawTaperedLimbSegment(
+      canvas = canvas,
+      x0 = hipX,
+      y0 = hipY,
+      x1 = kneeX,
+      y1 = kneeY,
+      r0 = personH * 0.044f,
+      r1 = personH * 0.032f,
+      color = trouserColor,
+    )
+    // Shin/Calf tapered polygon
+    drawTaperedLimbSegment(
+      canvas = canvas,
+      x0 = kneeX,
+      y0 = kneeY,
+      x1 = ankleX,
+      y1 = ankleY,
+      r0 = personH * 0.032f,
+      r1 = personH * 0.024f,
+      color = trouserColor,
+    )
 
-    strokePaint.strokeWidth = (personH * 0.052f).coerceAtLeast(4.2f)
-    canvas.drawLine(kneeX, kneeY, ankleX, ankleY, strokePaint)
+    // Styled boot/shoe with toe cap & light sole
+    canvas.save()
+    canvas.translate(ankleX, ankleY)
+    canvas.scale(dir, 1f)
+    val shoeLen = personH * 0.095f
+    val shoeH = personH * 0.036f
 
+    path.reset()
+    path.moveTo(-shoeLen * 0.25f, -shoeH * 0.45f)
+    path.lineTo(shoeLen * 0.24f, -shoeH * 0.45f)
+    path.quadTo(shoeLen * 0.78f, -shoeH * 0.15f, shoeLen * 0.74f, shoeH * 0.45f)
+    path.lineTo(-shoeLen * 0.26f, shoeH * 0.45f)
+    path.close()
     fillPaint.color = bootColor
-    val footLen = personH * 0.088f
-    val footH = personH * 0.036f
+    canvas.drawPath(path, fillPaint)
+
+    // Crisp light sole strip
+    fillPaint.color = Color.rgb(186, 198, 214)
     canvas.drawRoundRect(
-      RectF(
-        ankleX - (if (dir > 0f) footLen * 0.26f else footLen * 0.74f),
-        ankleY - footH * 0.4f,
-        ankleX + (if (dir > 0f) footLen * 0.74f else footLen * 0.26f),
-        ankleY + footH * 0.7f,
-      ),
-      6f,
-      6f,
+      RectF(-shoeLen * 0.26f, shoeH * 0.36f, shoeLen * 0.74f, shoeH * 0.62f),
+      3f,
+      3f,
       fillPaint,
     )
+    canvas.restore()
   }
 
-  private fun drawArticulatedArm(
+  private fun drawSculptedArm(
     canvas: Canvas,
     shoulderX: Float,
     shoulderY: Float,
@@ -621,10 +824,10 @@ internal class RainyStrollRenderer {
     if (holdsLantern) {
       elbowX = shoulderX + dir * upperLen * 0.48f
       elbowY = shoulderY + upperLen * 0.84f
-      handX = elbowX + dir * foreLen * 0.86f
-      handY = elbowY - foreLen * 0.22f
+      handX = elbowX + dir * foreLen * 0.88f
+      handY = elbowY - foreLen * 0.20f
     } else {
-      val swing = sin(swingPhase) * 0.42f * dir
+      val swing = sin(swingPhase) * 0.44f * dir
       val upperAngle = (PI.toFloat() / 2f) - swing
       elbowX = shoulderX + cos(upperAngle) * upperLen
       elbowY = shoulderY + sin(upperAngle) * upperLen
@@ -633,17 +836,59 @@ internal class RainyStrollRenderer {
       handY = elbowY + sin(foreAngle) * foreLen
     }
 
-    strokePaint.color = sleeveColor
-    strokePaint.strokeWidth = (personH * 0.048f).coerceAtLeast(4.2f)
-    canvas.drawLine(shoulderX, shoulderY, elbowX, elbowY, strokePaint)
+    drawTaperedLimbSegment(
+      canvas = canvas,
+      x0 = shoulderX,
+      y0 = shoulderY,
+      x1 = elbowX,
+      y1 = elbowY,
+      r0 = personH * 0.032f,
+      r1 = personH * 0.025f,
+      color = sleeveColor,
+    )
+    drawTaperedLimbSegment(
+      canvas = canvas,
+      x0 = elbowX,
+      y0 = elbowY,
+      x1 = handX,
+      y1 = handY,
+      r0 = personH * 0.025f,
+      r1 = personH * 0.019f,
+      color = sleeveColor,
+    )
 
-    strokePaint.strokeWidth = (personH * 0.040f).coerceAtLeast(3.5f)
-    canvas.drawLine(elbowX, elbowY, handX, handY, strokePaint)
-
+    // Hand
     fillPaint.color = handColor
-    canvas.drawCircle(handX, handY, (personH * 0.022f).coerceAtLeast(2.5f), fillPaint)
+    canvas.drawCircle(handX, handY, (personH * 0.023f).coerceAtLeast(2.6f), fillPaint)
 
     return Pair(handX, handY)
+  }
+
+  private fun drawTaperedLimbSegment(
+    canvas: Canvas,
+    x0: Float,
+    y0: Float,
+    x1: Float,
+    y1: Float,
+    r0: Float,
+    r1: Float,
+    color: Int,
+  ) {
+    val angle = atan2(y1 - y0, x1 - x0)
+    val perp = angle + (PI.toFloat() / 2f)
+    val px = cos(perp)
+    val py = sin(perp)
+
+    path.reset()
+    path.moveTo(x0 + px * r0, y0 + py * r0)
+    path.lineTo(x1 + px * r1, y1 + py * r1)
+    path.lineTo(x1 - px * r1, y1 - py * r1)
+    path.lineTo(x0 - px * r0, y0 - py * r0)
+    path.close()
+    fillPaint.color = color
+    canvas.drawPath(path, fillPaint)
+    canvas.drawCircle(x0, y0, r0, fillPaint)
+    canvas.drawCircle(x1, y1, r1, fillPaint)
   }
 
   private fun drawFlowingScarf(
@@ -690,18 +935,17 @@ internal class RainyStrollRenderer {
     val cx = handX + sin(swing) * cordLen
     val cy = handY + cos(swing) * cordLen + personH * 0.045f
 
-    strokePaint.color = Color.argb(200, 45, 58, 52)
+    strokePaint.color = Color.argb(210, 56, 72, 90)
     strokePaint.strokeWidth = (personH * 0.012f).coerceAtLeast(1.8f)
     canvas.drawLine(handX, handY, cx, cy - personH * 0.045f, strokePaint)
 
-    // Warm halo around lantern
-    val haloR = personH * 0.19f
+    val haloR = personH * 0.21f
     fillPaint.shader =
       RadialGradient(
         cx,
         cy,
         haloR,
-        Color.argb(125, Color.red(lanternColor), Color.green(lanternColor), Color.blue(lanternColor)),
+        Color.argb(145, Color.red(lanternColor), Color.green(lanternColor), Color.blue(lanternColor)),
         Color.TRANSPARENT,
         Shader.TileMode.CLAMP,
       )
@@ -757,9 +1001,9 @@ internal class RainyStrollRenderer {
       path.lineTo(x3, y3)
       path.close()
       val c = shadeColor(lanternColor, f.glow)
-      fillPaint.color = Color.argb(215, Color.red(c), Color.green(c), Color.blue(c))
+      fillPaint.color = Color.argb(225, Color.red(c), Color.green(c), Color.blue(c))
       canvas.drawPath(path, fillPaint)
-      strokePaint.color = Color.argb(180, 26, 36, 32)
+      strokePaint.color = Color.argb(180, 26, 36, 48)
       strokePaint.strokeWidth = 1.4f
       canvas.drawPath(path, strokePaint)
     }
