@@ -63,6 +63,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.engine.LivingSceneEngine
 import com.example.model.ColorPalettePreset
+import com.example.model.SceneType
+import com.example.model.SeasonalCalendarResolver
 import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
 import com.example.ui.AppStrings
@@ -278,7 +280,13 @@ fun InteractiveCanvasStage(
             modifier = Modifier.size(16.dp),
           )
           Text(
-            text = "${strings.sceneTitle(config.scene)} • ${strings.touchStyleTitle(config.touchStyle)}",
+            text =
+              if (config.scene == SceneType.SEASONAL_EVENT) {
+                val activeEvent = SeasonalCalendarResolver.resolveActiveEvent(config)
+                "${strings.sceneTitle(config.scene)} • ${strings.seasonalEventTitle(activeEvent)}"
+              } else {
+                "${strings.sceneTitle(config.scene)} • ${strings.touchStyleTitle(config.touchStyle)}"
+              },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,

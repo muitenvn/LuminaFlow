@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.WallpaperPreferencesRepository
 import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
+import com.example.model.SeasonalEvent
 import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
 import com.example.service.LivingWallpaperService
@@ -43,6 +44,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun selectScene(scene: SceneType) {
     viewModelScope.launch { prefsRepo.selectScene(scene) }
+  }
+
+  fun enableAutoSeasonalEvent() {
+    viewModelScope.launch { prefsRepo.enableAutoSeasonalEvent() }
+  }
+
+  fun selectSeasonalEvent(event: SeasonalEvent) {
+    viewModelScope.launch { prefsRepo.selectManualSeasonalEvent(event) }
   }
 
   fun selectPalette(palette: ColorPalettePreset) {

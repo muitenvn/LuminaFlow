@@ -15,13 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PhonelinkSetup
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Water
@@ -42,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
+import com.example.model.SeasonalCalendarResolver
+import com.example.model.SeasonalEvent
 import com.example.ui.AppStrings
 import com.example.ui.MainUiState
 import com.example.ui.components.InteractiveCanvasStage
@@ -52,6 +60,8 @@ fun LivingWorldScreen(
   uiState: MainUiState,
   strings: AppStrings,
   onSelectScene: (SceneType) -> Unit,
+  onEnableAutoSeasonal: () -> Unit,
+  onSelectSeasonalEvent: (SeasonalEvent) -> Unit,
   onSelectPalette: (ColorPalettePreset) -> Unit,
   onOpenFullscreen: () -> Unit,
   onApplyWallpaper: () -> Unit,
@@ -59,12 +69,13 @@ fun LivingWorldScreen(
   modifier: Modifier = Modifier,
   isPreviewActive: Boolean = true,
 ) {
+  val activeSeasonalEvent = SeasonalCalendarResolver.resolveActiveEvent(uiState.config)
   val livingScenes =
     listOf(
       SceneType.KOI_POND,
       SceneType.SKY_FLOCK,
       SceneType.EVENING_STROLL,
-      SceneType.ICE_SKATING,
+      SceneType.SEASONAL_EVENT,
     )
 
   LazyColumn(
@@ -103,16 +114,60 @@ fun LivingWorldScreen(
 
     items(livingScenes) { scene ->
       val isSelected = uiState.config.scene == scene
-      SceneSelectionCard(
-        title = strings.sceneTitle(scene),
-        description = strings.sceneDesc(scene),
-        icon = iconForLivingScene(scene),
-        selected = isSelected,
-        activeLabel = strings.activeBadge,
-        onClick = { onSelectScene(scene) },
-        testTag = "scene_card_${scene.name.lowercase()}",
-        modifier = Modifier.widthIn(max = 680.dp),
-      )
+      val isSeasonal = scene == SceneType.SEASONAL_EVENT
+      Column(
+        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        SceneSelectionCard(
+          title = strings.sceneTitle(scene),
+          description =
+            if (isSeasonal) {
+              if (uiState.config.autoSeasonalEvent) {
+                strings.seasonalAutoSubtitle(activeSeasonalEvent)
+              } else {
+                strings.seasonalManualSubtitle(activeSeasonalEvent)
+              }
+            } else {
+              strings.sceneDesc(scene)
+            },
+          icon =
+            if (isSeasonal) iconForSeasonalEvent(activeSeasonalEvent)
+            else iconForLivingScene(scene),
+          selected = isSelected,
+          activeLabel = strings.activeBadge,
+          onClick = { onSelectScene(scene) },
+          testTag = "scene_card_${scene.name.lowercase()}",
+        )
+
+        if (isSeasonal) {
+          LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 8.dp),
+          ) {
+            item {
+              SeasonalEventChip(
+                label = strings.autoSeasonalChip,
+                icon = Icons.Rounded.CalendarMonth,
+                selected = uiState.config.autoSeasonalEvent,
+                onClick = onEnableAutoSeasonal,
+                testTag = "seasonal_chip_auto",
+              )
+            }
+            items(SeasonalEvent.entries) { event ->
+              val chipSelected =
+                !uiState.config.autoSeasonalEvent && uiState.config.manualSeasonalEvent == event
+              SeasonalEventChip(
+                label = strings.seasonalEventTitle(event),
+                icon = iconForSeasonalEvent(event),
+                selected = chipSelected,
+                onClick = { onSelectSeasonalEvent(event) },
+                testTag = "seasonal_chip_${event.name.lowercase()}",
+              )
+            }
+          }
+        }
+      }
     }
 
     item {
@@ -273,11 +328,72 @@ fun SceneSelectionCard(
   }
 }
 
+@Composable
+private fun SeasonalEventChip(
+  label: String,
+  icon: ImageVector,
+  selected: Boolean,
+  onClick: () -> Unit,
+  testTag: String,
+) {
+  Surface(
+    modifier =
+      Modifier.heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .clickable(onClick = onClick)
+        .testTag(testTag),
+    shape = RoundedCornerShape(14.dp),
+    color =
+      if (selected) MaterialTheme.colorScheme.primaryContainer
+      else MaterialTheme.colorScheme.surfaceVariant,
+    border =
+      BorderStroke(
+        width = if (selected) 1.5.dp else 1.dp,
+        color =
+          if (selected) MaterialTheme.colorScheme.primary
+          else MaterialTheme.colorScheme.outline,
+      ),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint =
+          if (selected) MaterialTheme.colorScheme.primary
+          else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(16.dp),
+      )
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color =
+          if (selected) MaterialTheme.colorScheme.onSurface
+          else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
 private fun iconForLivingScene(scene: SceneType): ImageVector =
   when (scene) {
     SceneType.KOI_POND -> Icons.Rounded.Water
     SceneType.SKY_FLOCK -> Icons.Rounded.Air
     SceneType.EVENING_STROLL -> Icons.Rounded.DirectionsWalk
-    SceneType.ICE_SKATING -> Icons.Rounded.AcUnit
+    SceneType.SEASONAL_EVENT -> Icons.Rounded.Celebration
     else -> Icons.Rounded.Water
+  }
+
+private fun iconForSeasonalEvent(event: SeasonalEvent): ImageVector =
+  when (event) {
+    SeasonalEvent.WINTER_CHRISTMAS -> Icons.Rounded.AcUnit
+    SeasonalEvent.TET_NEW_YEAR -> Icons.Rounded.Celebration
+    SeasonalEvent.MID_AUTUMN -> Icons.Rounded.NightsStay
+    SeasonalEvent.HALLOWEEN -> Icons.Rounded.AutoAwesome
+    SeasonalEvent.SUMMER_BEACH -> Icons.Rounded.BeachAccess
   }

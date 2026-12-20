@@ -10,12 +10,20 @@ enum class SceneType(val mode: WallpaperMode) {
   KOI_POND(WallpaperMode.LIVING_WORLD),
   SKY_FLOCK(WallpaperMode.LIVING_WORLD),
   EVENING_STROLL(WallpaperMode.LIVING_WORLD),
-  ICE_SKATING(WallpaperMode.LIVING_WORLD),
+  SEASONAL_EVENT(WallpaperMode.LIVING_WORLD),
 
   // Mode 1 (Ambient Flow)
   WATER_RIPPLE(WallpaperMode.AMBIENT_FLOW),
   PARTICLE_FIELD(WallpaperMode.AMBIENT_FLOW),
   AURORA_GRADIENT(WallpaperMode.AMBIENT_FLOW),
+}
+
+enum class SeasonalEvent(val isLightBackground: Boolean) {
+  WINTER_CHRISTMAS(isLightBackground = true),
+  TET_NEW_YEAR(isLightBackground = true),
+  MID_AUTUMN(isLightBackground = false),
+  HALLOWEEN(isLightBackground = false),
+  SUMMER_BEACH(isLightBackground = true),
 }
 
 enum class TouchInteractionStyle {
@@ -65,6 +73,8 @@ enum class ColorPalettePreset(
 data class WallpaperConfig(
   val mode: WallpaperMode = WallpaperMode.LIVING_WORLD,
   val scene: SceneType = SceneType.KOI_POND,
+  val autoSeasonalEvent: Boolean = true,
+  val manualSeasonalEvent: SeasonalEvent = SeasonalEvent.WINTER_CHRISTMAS,
   val palette: ColorPalettePreset = ColorPalettePreset.EMERALD_ABYSS,
   val touchStyle: TouchInteractionStyle = TouchInteractionStyle.AURORA_RIBBON,
   val touchIntensity: Float = 1.0f,

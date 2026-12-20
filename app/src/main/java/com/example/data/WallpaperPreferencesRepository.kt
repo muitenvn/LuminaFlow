@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
+import com.example.model.SeasonalEvent
 import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
 import java.io.IOException
@@ -27,6 +28,8 @@ class WallpaperPreferencesRepository(context: Context) {
   private object Keys {
     val MODE = stringPreferencesKey("mode")
     val SCENE = stringPreferencesKey("scene")
+    val AUTO_SEASONAL_EVENT = booleanPreferencesKey("auto_seasonal_event")
+    val MANUAL_SEASONAL_EVENT = stringPreferencesKey("manual_seasonal_event")
     val PALETTE = stringPreferencesKey("palette")
     val TOUCH_STYLE = stringPreferencesKey("touch_style")
     val TOUCH_INTENSITY = floatPreferencesKey("touch_intensity")
@@ -50,12 +53,18 @@ class WallpaperPreferencesRepository(context: Context) {
     safePreferences.map { prefs ->
       val rawScene = prefs[Keys.SCENE]
       val scene =
-        if (rawScene == "RAINY_STROLL") SceneType.EVENING_STROLL
-        else enumOrDefault(rawScene, SceneType.KOI_POND)
+        when (rawScene) {
+          "RAINY_STROLL" -> SceneType.EVENING_STROLL
+          "ICE_SKATING" -> SceneType.SEASONAL_EVENT
+          else -> enumOrDefault(rawScene, SceneType.KOI_POND)
+        }
       val mode = enumOrDefault(prefs[Keys.MODE], scene.mode)
       WallpaperConfig(
         mode = mode,
         scene = scene,
+        autoSeasonalEvent = prefs[Keys.AUTO_SEASONAL_EVENT] ?: true,
+        manualSeasonalEvent =
+          enumOrDefault(prefs[Keys.MANUAL_SEASONAL_EVENT], SeasonalEvent.WINTER_CHRISTMAS),
         palette = enumOrDefault(prefs[Keys.PALETTE], ColorPalettePreset.EMERALD_ABYSS),
         touchStyle = enumOrDefault(prefs[Keys.TOUCH_STYLE], TouchInteractionStyle.AURORA_RIBBON),
         touchIntensity = (prefs[Keys.TOUCH_INTENSITY] ?: 1.0f).coerceIn(0.4f, 1.6f),
@@ -71,6 +80,23 @@ class WallpaperPreferencesRepository(context: Context) {
     dataStore.edit { prefs ->
       prefs[Keys.MODE] = scene.mode.name
       prefs[Keys.SCENE] = scene.name
+    }
+  }
+
+  suspend fun enableAutoSeasonalEvent() {
+    dataStore.edit { prefs ->
+      prefs[Keys.MODE] = SceneType.SEASONAL_EVENT.mode.name
+      prefs[Keys.SCENE] = SceneType.SEASONAL_EVENT.name
+      prefs[Keys.AUTO_SEASONAL_EVENT] = true
+    }
+  }
+
+  suspend fun selectManualSeasonalEvent(event: SeasonalEvent) {
+    dataStore.edit { prefs ->
+      prefs[Keys.MODE] = SceneType.SEASONAL_EVENT.mode.name
+      prefs[Keys.SCENE] = SceneType.SEASONAL_EVENT.name
+      prefs[Keys.AUTO_SEASONAL_EVENT] = false
+      prefs[Keys.MANUAL_SEASONAL_EVENT] = event.name
     }
   }
 

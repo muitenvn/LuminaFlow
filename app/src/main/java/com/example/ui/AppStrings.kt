@@ -2,6 +2,7 @@ package com.example.ui
 
 import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
+import com.example.model.SeasonalEvent
 import com.example.model.TouchInteractionStyle
 
 data class AppStrings(
@@ -46,7 +47,7 @@ data class AppStrings(
       SceneType.KOI_POND -> if (isEn) "Koi Pond" else "Hồ Cá Koi"
       SceneType.SKY_FLOCK -> if (isEn) "Sky Flock & Butterflies" else "Đàn Chim & Bướm"
       SceneType.EVENING_STROLL -> if (isEn) "Evening Promenade" else "Phố Đêm & Dạo Bước"
-      SceneType.ICE_SKATING -> if (isEn) "Winter Ice Skating" else "Sân Trượt Băng Mùa Đông"
+      SceneType.SEASONAL_EVENT -> if (isEn) "Seasonal World" else "Thế Giới Theo Mùa"
       SceneType.WATER_RIPPLE -> if (isEn) "Water Ripples" else "Sóng Nước Tương Tác"
       SceneType.PARTICLE_FIELD -> if (isEn) "Luminous Particles" else "Hạt Sáng Tương Tác"
       SceneType.AURORA_GRADIENT -> if (isEn) "Aurora Gradient" else "Gradient Cực Quang"
@@ -63,9 +64,9 @@ data class AppStrings(
       SceneType.EVENING_STROLL ->
         if (isEn) "Detailed 2.5D coat walkers holding 3D rotating lanterns on wet stone"
         else "Người dạo phố 2.5D áo khoác chi tiết, đèn lồng xoay 3D & phản chiếu mặt đường"
-      SceneType.ICE_SKATING ->
-        if (isEn) "Frosted crystal ice, cozy skaters with fluttering scarves & carved trails"
-        else "Băng tuyết pha lê, người trượt băng tí hon quàng khăn bay & vệt dao trượt"
+      SceneType.SEASONAL_EVENT ->
+        if (isEn) "Calendar events • Characters build a stove, play hockey, drill ice & fly kites"
+        else "Tự đổi theo lịch • Đắp lò sưởi, khúc côn cầu, khoan băng câu cá, thả diều & dọn dẹp"
       SceneType.WATER_RIPPLE ->
         if (isEn) "Layered ocean waves with responsive touch ripple physics"
         else "Sóng đa tầng chuyển động mượt và vòng sóng vật lý khi chạm"
@@ -112,6 +113,39 @@ data class AppStrings(
       ColorPalettePreset.SUNSET_AMBER -> if (isEn) "Amber Glow" else "Hổ Phách Ấm"
       ColorPalettePreset.OCEAN_BIOLUME -> if (isEn) "Ocean Biolume" else "Đại Dương Xanh"
     }
+
+  val autoSeasonalChip: String
+    get() = if (isEn) "Auto" else "Tự động"
+
+  fun seasonalEventTitle(event: SeasonalEvent): String =
+    when (event) {
+      SeasonalEvent.WINTER_CHRISTMAS -> if (isEn) "Christmas" else "Giáng sinh"
+      SeasonalEvent.TET_NEW_YEAR -> if (isEn) "Tet" else "Tết"
+      SeasonalEvent.MID_AUTUMN -> if (isEn) "Mid-Autumn" else "Trung thu"
+      SeasonalEvent.HALLOWEEN -> "Halloween"
+      SeasonalEvent.SUMMER_BEACH -> if (isEn) "Summer" else "Mùa hè"
+    }
+
+  fun seasonalEventLongTitle(event: SeasonalEvent): String =
+    when (event) {
+      SeasonalEvent.WINTER_CHRISTMAS ->
+        if (isEn) "Christmas & Winter" else "Giáng sinh & Mùa đông"
+      SeasonalEvent.TET_NEW_YEAR ->
+        if (isEn) "Tet Lunar New Year" else "Tết Nguyên Đán"
+      SeasonalEvent.MID_AUTUMN ->
+        if (isEn) "Mid-Autumn Festival" else "Tết Trung thu"
+      SeasonalEvent.HALLOWEEN -> "Halloween"
+      SeasonalEvent.SUMMER_BEACH ->
+        if (isEn) "Summer Beach" else "Mùa hè bãi biển"
+    }
+
+  fun seasonalAutoSubtitle(event: SeasonalEvent): String =
+    if (isEn) "Auto by device date: ${seasonalEventLongTitle(event)}"
+    else "Tự động theo ngày máy: ${seasonalEventLongTitle(event)}"
+
+  fun seasonalManualSubtitle(event: SeasonalEvent): String =
+    if (isEn) "Manual pick: ${seasonalEventLongTitle(event)}"
+    else "Đang chọn tay: ${seasonalEventLongTitle(event)}"
 
   private val isEn: Boolean
     get() = navLiving == "Living"

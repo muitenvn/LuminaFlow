@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.Typeface
 import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
+import com.example.model.SeasonalCalendarResolver
 import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
 import java.text.SimpleDateFormat
@@ -66,6 +67,13 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     activePointerX = x
     activePointerY = y
     pointerHoldTimer = 0.65f
+
+    if (config.scene == SceneType.SEASONAL_EVENT) {
+      val activeEvent = SeasonalCalendarResolver.resolveActiveEvent(config)
+      livingRenderer.onSeasonalTap(x, y, config.touchStyle, activeEvent)
+      return
+    }
+
     val intensity = config.touchIntensity
 
     when (config.touchStyle) {
@@ -99,6 +107,13 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     activePointerX = x
     activePointerY = y
     pointerHoldTimer = 0.35f
+
+    if (config.scene == SceneType.SEASONAL_EVENT) {
+      val activeEvent = SeasonalCalendarResolver.resolveActiveEvent(config)
+      livingRenderer.onSeasonalDrag(x, y, config.touchStyle, activeEvent)
+      return
+    }
+
     val intensity = config.touchIntensity
 
     livingRenderer.onDrag(x, y, config.touchStyle)
@@ -179,6 +194,13 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     canvas.save()
     canvas.translate(shiftX, 0f)
 
+    val activeEvent =
+      if (config.scene == SceneType.SEASONAL_EVENT) {
+        SeasonalCalendarResolver.resolveActiveEvent(config)
+      } else {
+        null
+      }
+
     when (config.scene) {
       SceneType.KOI_POND -> {
         livingRenderer.updateKoiPond(dt, width, height, config, ripples)
@@ -192,9 +214,10 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
         livingRenderer.updateEveningStroll(dt, width, height, config, ripples)
         livingRenderer.drawEveningStroll(canvas, width, height, timeSec, config.palette, ripples)
       }
-      SceneType.ICE_SKATING -> {
-        livingRenderer.updateIceSkating(dt, width, height, config)
-        livingRenderer.drawIceSkating(canvas, width, height, timeSec, config.palette)
+      SceneType.SEASONAL_EVENT -> {
+        val event = activeEvent ?: SeasonalCalendarResolver.resolveActiveEvent(config)
+        livingRenderer.updateSeasonalEvent(dt, width, height, config, event)
+        livingRenderer.drawSeasonalEvent(canvas, width, height, timeSec, config.palette, event)
       }
       SceneType.WATER_RIPPLE -> {
         ambientRenderer.drawWaterRipple(canvas, width, height, timeSec, config, ripples)
@@ -209,7 +232,7 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     }
 
     // Draw interactive touch/swipe magic above the scene
-    if (config.scene != SceneType.ICE_SKATING) {
+    if (config.scene != SceneType.SEASONAL_EVENT) {
       drawInteractiveMagic(canvas, config.palette, config.touchStyle)
     }
 
@@ -221,7 +244,7 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
         width = width,
         height = height,
         languageCode = config.languageCode,
-        isLightScene = config.scene == SceneType.ICE_SKATING,
+        isLightScene = activeEvent?.isLightBackground == true,
       )
     }
   }

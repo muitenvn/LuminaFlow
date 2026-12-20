@@ -9,6 +9,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.example.model.ColorPalettePreset
+import com.example.model.SeasonalEvent
 import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
 import kotlin.math.PI
@@ -46,6 +47,7 @@ internal class LivingWorldRenderer {
   private val walkers = mutableListOf<WalkerPerson>()
   private val rainyStrollRenderer = RainyStrollRenderer()
   private val iceSkatingRenderer = IceSkatingRenderer()
+  private val seasonalFestivalsRenderer = SeasonalFestivalsRenderer()
 
   private val finSides = floatArrayOf(-1f, 1f)
   private val koiWidthProfile = floatArrayOf(0.24f, 0.30f, 0.28f, 0.23f, 0.18f, 0.13f, 0.08f, 0.05f, 0.02f)
@@ -77,6 +79,7 @@ internal class LivingWorldRenderer {
     if (!needResize && !needDensity && kois.isNotEmpty()) return
 
     iceSkatingRenderer.ensurePopulated(width, height, density)
+    seasonalFestivalsRenderer.ensurePopulated(width, height, density)
 
     initializedWidth = width
     initializedHeight = height
@@ -307,8 +310,6 @@ internal class LivingWorldRenderer {
         w.walkPhase += 0.3f
       }
     }
-
-    iceSkatingRenderer.onTap(x, y, style)
   }
 
   fun onDrag(x: Float, y: Float, style: TouchInteractionStyle) {
@@ -334,7 +335,32 @@ internal class LivingWorldRenderer {
         }
       }
     }
-    iceSkatingRenderer.onDrag(x, y, style)
+  }
+
+  fun onSeasonalTap(
+    x: Float,
+    y: Float,
+    style: TouchInteractionStyle,
+    event: SeasonalEvent,
+  ) {
+    if (event == SeasonalEvent.WINTER_CHRISTMAS) {
+      iceSkatingRenderer.onTap(x, y, style)
+    } else {
+      seasonalFestivalsRenderer.onTap(x, y, event)
+    }
+  }
+
+  fun onSeasonalDrag(
+    x: Float,
+    y: Float,
+    style: TouchInteractionStyle,
+    event: SeasonalEvent,
+  ) {
+    if (event == SeasonalEvent.WINTER_CHRISTMAS) {
+      iceSkatingRenderer.onDrag(x, y, style)
+    } else {
+      seasonalFestivalsRenderer.onDrag(x, y, event)
+    }
   }
 
   fun onPointerUp() {
@@ -1213,23 +1239,33 @@ internal class LivingWorldRenderer {
     )
   }
 
-  fun updateIceSkating(
+  fun updateSeasonalEvent(
     dt: Float,
     width: Float,
     height: Float,
     config: WallpaperConfig,
+    event: SeasonalEvent,
   ) {
-    iceSkatingRenderer.update(dt, width, height, config)
+    if (event == SeasonalEvent.WINTER_CHRISTMAS) {
+      iceSkatingRenderer.update(dt, width, height, config)
+    } else {
+      seasonalFestivalsRenderer.update(dt, width, height, config, event)
+    }
   }
 
-  fun drawIceSkating(
+  fun drawSeasonalEvent(
     canvas: Canvas,
     width: Float,
     height: Float,
     timeSec: Float,
     palette: ColorPalettePreset,
+    event: SeasonalEvent,
   ) {
-    iceSkatingRenderer.draw(canvas, width, height, timeSec, palette)
+    if (event == SeasonalEvent.WINTER_CHRISTMAS) {
+      iceSkatingRenderer.draw(canvas, width, height, timeSec, palette)
+    } else {
+      seasonalFestivalsRenderer.draw(canvas, width, height, timeSec, event)
+    }
   }
 
   private fun lerpAngle(current: Float, target: Float, t: Float): Float {
