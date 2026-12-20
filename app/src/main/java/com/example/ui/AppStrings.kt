@@ -65,8 +65,8 @@ data class AppStrings(
         if (isEn) "Detailed 2.5D coat walkers holding 3D rotating lanterns on wet stone"
         else "Người dạo phố 2.5D áo khoác chi tiết, đèn lồng xoay 3D & phản chiếu mặt đường"
       SceneType.SEASONAL_EVENT ->
-        if (isEn) "Calendar events • Characters build a stove, play hockey, drill ice & fly kites"
-        else "Tự đổi theo lịch • Đắp lò sưởi, khúc côn cầu, khoan băng câu cá, thả diều & dọn dẹp"
+        if (isEn) "3D blocky characters & story cycles across Winter, Tet, Mid-Autumn, Halloween & Summer"
+        else "Nhân vật khối 3D chi tiết cao • Chuỗi hoạt động thư giãn cho cả 5 mùa lễ"
       SceneType.WATER_RIPPLE ->
         if (isEn) "Layered ocean waves with responsive touch ripple physics"
         else "Sóng đa tầng chuyển động mượt và vòng sóng vật lý khi chạm"

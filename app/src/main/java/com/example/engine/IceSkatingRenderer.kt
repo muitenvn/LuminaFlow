@@ -7,7 +7,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
-import com.example.engine.WinterPropsDrawer.ActorPose
+import com.example.engine.BlockCharacterDrawer.Footwear
+import com.example.engine.BlockCharacterDrawer.Headwear
+import com.example.engine.BlockCharacterDrawer.Pose
 import com.example.model.ColorPalettePreset
 import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
@@ -19,18 +21,12 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Coherent, story-driven winter lake diorama where nothing pops into existence out of nowhere.
- * The whole group of miniature characters works together through brisk, looping chapters:
- *   1) BUILD_STOVE    - carry bricks -> build dome clay stove w/ chimney -> light & warm -> pack away
- *   2) HOCKEY_MATCH   - carry netted goals in -> technical stickhandling/passing/shots -> carry goals out
- *   3) ICE_DRILL_FISH - bring spiral T-auger & bucket -> spin-drill hole -> fish w/ rod -> cover & pack
- *   4) KITE_FLYING    - prepare spools -> sprint to launch kites -> soar w/ tails -> reel down & pack
- *   5) SNOWMAN_BUILD  - roll snowballs inward -> stack & dress -> cheer -> brush rink clean
- *
- * Touch/Swipe:
- *   - Swipe carves crisp double skate tracks + snow spray.
- *   - Tap blooms frost crystals and triggers context-aware interaction (warm ember puff on stove,
- *     puck pass/shot nudge during hockey, fish bite at hole, wind gust for kites, cheer hop on snowman).
+ * Story-driven winter lake diorama featuring:
+ * - Relaxed 27-34s pacing per chapter so every build, play, and cleanup step feels unhurried.
+ * - True off-screen entry & exit (actors skate completely in from past the edges and leave out).
+ * - Separation steering & capped kite flyers (2-3 max) so characters and kites never collide/tangle.
+ * - Deep glacial-blue recessed skate grooves flanked by crisp white frost ridges lasting 11-13s.
+ * - High-detail 3D blocky characters via BlockCharacterDrawer.
  */
 internal class IceSkatingRenderer {
   private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -48,20 +44,17 @@ internal class IceSkatingRenderer {
   private var cachedPalette: ColorPalettePreset? = null
   private var cachedIceShader: LinearGradient? = null
 
-  // Precomputed frost fern segments: [x0, y0, x1, y1, width, alpha]
   private var frostSegments = FloatArray(0)
   private var frostSegCount = 0
-
-  // Precomputed subtle frozen-lake crack lines: [x0, y0, x1, y1, alpha]
   private var crackSegments = FloatArray(0)
   private var crackSegCount = 0
 
   private enum class Chapter(val duration: Float) {
-    BUILD_STOVE(11.8f),
-    HOCKEY_MATCH(14.2f),
-    ICE_DRILL_FISH(13.0f),
-    KITE_FLYING(13.2f),
-    SNOWMAN_BUILD(12.2f),
+    BUILD_STOVE(30.0f),
+    HOCKEY_MATCH(34.0f),
+    ICE_DRILL_FISH(30.0f),
+    KITE_FLYING(28.0f),
+    SNOWMAN_BUILD(27.0f),
   }
 
   private var chapter = Chapter.BUILD_STOVE
@@ -104,7 +97,7 @@ internal class IceSkatingRenderer {
   private var fishJumpTimer = 0f
   private var drillChipTimer = 0f
 
-  // Kite state
+  // Kite state (2-3 flyers max, well-separated lanes)
   private var kiteAltitude = 0f
   private var windGustBoost = 0f
 
@@ -124,13 +117,14 @@ internal class IceSkatingRenderer {
     var scale: Float,
     var coatColor: Int,
     var trimColor: Int,
+    var pantsColor: Int,
     var hatColor: Int,
     var scarfColorA: Int,
     var scarfColorB: Int,
     var hairColor: Int,
     var slotIndex: Int,
     var orbitPhase: Float,
-    var pose: ActorPose = ActorPose.SKATE,
+    var pose: Pose = Pose.SKATE,
     var trailTimer: Float = 0f,
     var trailHead: Int = 0,
     var trailCount: Int = 0,
@@ -139,19 +133,20 @@ internal class IceSkatingRenderer {
     var kiteX: Float = 0f,
     var kiteY: Float = 0f,
   ) {
-    val maxTrail = 56
+    val maxTrail = 110
     val trailX = FloatArray(maxTrail)
     val trailY = FloatArray(maxTrail)
     val trailNx = FloatArray(maxTrail)
     val trailNy = FloatArray(maxTrail)
     val trailAge = FloatArray(maxTrail)
+    val trailBreak = BooleanArray(maxTrail)
   }
 
   private val actors = mutableListOf<Actor>()
   private var drawOrder = IntArray(0)
 
-  // User swipe skate-carve trail ring buffer
-  private val maxUserTrail = 96
+  // Long-lasting user swipe deep-blue ice carve grooves
+  private val maxUserTrail = 140
   private val uTrailX = FloatArray(maxUserTrail)
   private val uTrailY = FloatArray(maxUserTrail)
   private val uTrailNx = FloatArray(maxUserTrail)
@@ -163,7 +158,6 @@ internal class IceSkatingRenderer {
   private var lastUserX = -1f
   private var lastUserY = -1f
 
-  // Snowflakes & icy bubbles
   private var snowCount = 0
   private var snowX = FloatArray(0)
   private var snowY = FloatArray(0)
@@ -174,8 +168,6 @@ internal class IceSkatingRenderer {
   private var snowPhase = FloatArray(0)
   private var snowIsRing = BooleanArray(0)
 
-  // Particles (zero per-frame allocs)
-  // kind: 0 = snow/ice puff, 1 = warm ember, 2 = soft smoke, 3 = festive confetti, 4 = clay/dust puff
   private val maxParticles = 120
   private val pX = FloatArray(maxParticles)
   private val pY = FloatArray(maxParticles)
@@ -188,7 +180,6 @@ internal class IceSkatingRenderer {
   private val pKind = IntArray(maxParticles)
   private var pHead = 0
 
-  // Tap frost crystal blooms
   private val maxBlooms = 10
   private val bloomX = FloatArray(maxBlooms)
   private val bloomY = FloatArray(maxBlooms)
@@ -215,6 +206,7 @@ internal class IceSkatingRenderer {
     initializedH = height
     lastDensity = density
     val baseDim = minOf(width, height)
+    val offMargin = baseDim * 0.24f
 
     stoveX = width * 0.50f
     stoveY = height * 0.53f
@@ -222,9 +214,9 @@ internal class IceSkatingRenderer {
     holeY = height * 0.56f
     snowmanX = width * 0.50f
     snowmanY = height * 0.55f
-    leftGoalX = -baseDim * 0.18f
+    leftGoalX = -offMargin
     leftGoalY = height * 0.54f
-    rightGoalX = width + baseDim * 0.18f
+    rightGoalX = width + offMargin
     rightGoalY = height * 0.54f
     puckX = width * 0.50f
     puckY = height * 0.54f
@@ -233,15 +225,15 @@ internal class IceSkatingRenderer {
     buildIceCracks(width, height)
 
     actors.clear()
-    val count = (6).coerceAtMost((5 + density.toInt()).coerceIn(5, 6))
+    val count = 6
     val coatPalettes =
       intArrayOf(
-        Color.rgb(220, 228, 236), // Cream puffer
-        Color.rgb(112, 154, 198), // Glacial blue
-        Color.rgb(196, 86, 88),   // Cranberry red
-        Color.rgb(92, 146, 128),  // Pine sage
-        Color.rgb(104, 118, 132), // Warm slate
-        Color.rgb(198, 144, 102), // Caramel duffle
+        Color.rgb(220, 228, 236),
+        Color.rgb(112, 154, 198),
+        Color.rgb(196, 86, 88),
+        Color.rgb(92, 146, 128),
+        Color.rgb(104, 118, 132),
+        Color.rgb(198, 144, 102),
       )
     val trimPalettes =
       intArrayOf(
@@ -251,6 +243,15 @@ internal class IceSkatingRenderer {
         Color.rgb(212, 168, 92),
         Color.rgb(208, 122, 68),
         Color.rgb(108, 72, 52),
+      )
+    val pantsPalettes =
+      intArrayOf(
+        Color.rgb(62, 74, 92),
+        Color.rgb(52, 68, 88),
+        Color.rgb(72, 64, 78),
+        Color.rgb(56, 78, 72),
+        Color.rgb(58, 66, 76),
+        Color.rgb(78, 62, 54),
       )
     val hatPalettes =
       intArrayOf(
@@ -289,23 +290,20 @@ internal class IceSkatingRenderer {
     val kiteColorsA =
       intArrayOf(
         Color.rgb(234, 82, 82),
-        Color.rgb(62, 178, 212),
-        Color.rgb(246, 184, 68),
-        Color.rgb(74, 192, 134),
+        Color.rgb(56, 168, 212),
+        Color.rgb(246, 182, 62),
       )
     val kiteColorsB =
       intArrayOf(
         Color.rgb(255, 232, 132),
         Color.rgb(250, 252, 255),
         Color.rgb(224, 88, 108),
-        Color.rgb(255, 246, 196),
       )
 
     for (i in 0 until count) {
-      val side = if (i % 2 == 0) 0.08f else 0.92f
-      val startX = width * side
-      val startY = height * (0.38f + (i / 2) * 0.14f)
-      val speed = baseDim * (0.21f + (i % 3) * 0.025f)
+      val startX = if (i % 2 == 0) -offMargin else width + offMargin
+      val startY = height * (0.36f + (i / 2) * 0.16f)
+      val speed = baseDim * (0.145f + (i % 3) * 0.015f)
       actors.add(
         Actor(
           x = startX,
@@ -315,9 +313,10 @@ internal class IceSkatingRenderer {
           angle = if (i % 2 == 0) 0f else PI.toFloat(),
           targetSpeed = speed,
           stridePhase = rng.nextFloat() * 6.28f,
-          scale = baseDim * (0.056f + (i % 2) * 0.006f),
+          scale = baseDim * (0.062f + (i % 2) * 0.005f),
           coatColor = coatPalettes[i % coatPalettes.size],
           trimColor = trimPalettes[i % trimPalettes.size],
+          pantsColor = pantsPalettes[i % pantsPalettes.size],
           hatColor = hatPalettes[i % hatPalettes.size],
           scarfColorA = scarfAs[i % scarfAs.size],
           scarfColorB = scarfBs[i % scarfBs.size],
@@ -372,7 +371,7 @@ internal class IceSkatingRenderer {
     rinkLineAlpha = 0f
     goalsVisible = false
     puckOwnerIndex = -1
-    puckActionCooldown = 0.6f
+    puckActionCooldown = 0.8f
     goalFlashLeft = 0f
     goalFlashRight = 0f
     goalPauseTimer = 0f
@@ -389,6 +388,26 @@ internal class IceSkatingRenderer {
     chapter = entries[(chapter.ordinal + 1) % entries.size]
     chapterTime = 0f
     resetChapterFlags()
+
+    val baseDim = minOf(initializedW, initializedH)
+    val offMargin = baseDim * 0.28f
+    // Place actors cleanly outside the frame so each chapter truly enters from off-screen!
+    for (i in actors.indices) {
+      val a = actors[i]
+      a.x = if (i % 2 == 0) -offMargin - (i * 12f) else initializedW + offMargin + (i * 12f)
+      a.y = initializedH * (0.36f + (i / 2) * 0.16f)
+      a.vx = 0f
+      a.vy = 0f
+      a.kiteX = a.x
+      a.kiteY = a.y - baseDim * 0.06f
+      // Insert break in trail so no line streaks across screen on respawn
+      val h = a.trailHead
+      a.trailBreak[h] = true
+      a.trailAge[h] = 999f
+      a.trailHead = (h + 1) % a.maxTrail
+      if (a.trailCount < a.maxTrail) a.trailCount++
+    }
+
     if (chapter == Chapter.HOCKEY_MATCH) {
       puckX = initializedW * 0.50f
       puckY = initializedH * 0.54f
@@ -417,15 +436,7 @@ internal class IceSkatingRenderer {
       count++
     }
 
-    fun growBranch(
-      x: Float,
-      y: Float,
-      angle: Float,
-      len: Float,
-      widthPx: Float,
-      depth: Int,
-      alpha: Float,
-    ) {
+    fun growBranch(x: Float, y: Float, angle: Float, len: Float, widthPx: Float, depth: Int, alpha: Float) {
       if (depth <= 0 || len < 6f || count >= maxSegs) return
       val nx = x + cos(angle) * len
       val ny = y + sin(angle) * len
@@ -451,10 +462,8 @@ internal class IceSkatingRenderer {
     growBranch(width + 6f, -4f, Math.toRadians(142.0).toFloat(), base * 0.20f, 2.4f, 3, 0.72f)
     growBranch(width + 4f, height * 0.08f, Math.toRadians(166.0).toFloat(), base * 0.16f, 2.0f, 3, 0.64f)
     growBranch(width * 0.84f, -6f, Math.toRadians(112.0).toFloat(), base * 0.14f, 1.8f, 2, 0.58f)
-
     growBranch(-6f, height + 6f, Math.toRadians(-38.0).toFloat(), base * 0.18f, 2.1f, 3, 0.62f)
     growBranch(-4f, height * 0.86f, Math.toRadians(-14.0).toFloat(), base * 0.13f, 1.6f, 2, 0.52f)
-
     growBranch(-4f, height * 0.06f, Math.toRadians(28.0).toFloat(), base * 0.11f, 1.5f, 2, 0.46f)
     growBranch(width + 4f, height * 0.92f, Math.toRadians(-152.0).toFloat(), base * 0.11f, 1.5f, 2, 0.46f)
 
@@ -505,7 +514,6 @@ internal class IceSkatingRenderer {
     lastUserY = y
     pushUserTrailPoint(x, y, forceBreak = true)
 
-    // Crisp frost crystal bloom ring at tap spot
     bloomX[bloomHead] = x
     bloomY[bloomHead] = y
     bloomR[bloomHead] = 6f
@@ -513,13 +521,12 @@ internal class IceSkatingRenderer {
     bloomAge[bloomHead] = 0f
     bloomHead = (bloomHead + 1) % maxBlooms
 
-    spawnParticles(x, y, count = 8, speed = 82f, kind = 0, color = Color.WHITE)
+    spawnParticles(x, y, 8, 82f, kind = 0, color = Color.WHITE)
 
-    // Logical context-aware tap reaction matching the active chapter!
     when (chapter) {
       Chapter.BUILD_STOVE -> {
         if (stoveFireIntensity > 0.2f) {
-          spawnParticles(stoveX, stoveY - minOf(initializedW, initializedH) * 0.04f, 6, 62f, kind = 1, color = Color.rgb(255, 198, 86))
+          spawnParticles(stoveX, stoveY - minOf(initializedW, initializedH) * 0.04f, 6, 60f, kind = 1, color = Color.rgb(255, 198, 86))
         } else {
           spawnParticles(stoveX, stoveY, 6, 54f, kind = 4, color = Color.rgb(214, 158, 126))
         }
@@ -529,12 +536,12 @@ internal class IceSkatingRenderer {
           val dx = x - puckX
           val dy = y - puckY
           val d = hypot(dx, dy).coerceAtLeast(1f)
-          val spd = minOf(initializedW, initializedH) * 0.85f
+          val spd = minOf(initializedW, initializedH) * 0.78f
           puckOwnerIndex = -1
           puckVx = (dx / d) * spd
           puckVy = (dy / d) * spd
-          puckActionCooldown = 0.45f
-          spawnParticles(puckX, puckY, 6, 65f, kind = 0, color = Color.WHITE)
+          puckActionCooldown = 0.6f
+          spawnParticles(puckX, puckY, 6, 62f, kind = 0, color = Color.WHITE)
         }
       }
       Chapter.ICE_DRILL_FISH -> {
@@ -567,7 +574,7 @@ internal class IceSkatingRenderer {
         spawnParticles(x, y, 2, 42f, kind = 0, color = Color.WHITE)
       }
       if (chapter == Chapter.KITE_FLYING) {
-        windGustBoost = (windGustBoost + 0.15f).coerceAtMost(1.0f)
+        windGustBoost = (windGustBoost + 0.14f).coerceAtMost(1.0f)
       }
       lastUserX = x
       lastUserY = y
@@ -600,14 +607,7 @@ internal class IceSkatingRenderer {
     if (uTrailCount < maxUserTrail) uTrailCount++
   }
 
-  private fun spawnParticles(
-    x: Float,
-    y: Float,
-    count: Int,
-    speed: Float,
-    kind: Int,
-    color: Int,
-  ) {
+  private fun spawnParticles(x: Float, y: Float, count: Int, speed: Float, kind: Int, color: Int) {
     for (i in 0 until count) {
       val a =
         when (kind) {
@@ -622,7 +622,7 @@ internal class IceSkatingRenderer {
       pVy[pHead] = sin(a) * spd
       pR[pHead] =
         when (kind) {
-          2 -> 5.5f + rng.nextFloat() * 5.5f
+          2 -> 5.8f + rng.nextFloat() * 5.8f
           1 -> 1.8f + rng.nextFloat() * 2.2f
           3 -> 2.4f + rng.nextFloat() * 2.2f
           4 -> 2.8f + rng.nextFloat() * 2.8f
@@ -631,17 +631,19 @@ internal class IceSkatingRenderer {
       pAge[pHead] = 0f
       pMaxAge[pHead] =
         when (kind) {
-          2 -> 1.45f + rng.nextFloat() * 0.6f
-          1 -> 0.78f + rng.nextFloat() * 0.55f
-          3 -> 1.1f + rng.nextFloat() * 0.5f
-          4 -> 0.65f + rng.nextFloat() * 0.35f
-          else -> 0.48f + rng.nextFloat() * 0.40f
+          2 -> 1.65f + rng.nextFloat() * 0.7f
+          1 -> 0.82f + rng.nextFloat() * 0.6f
+          3 -> 1.2f + rng.nextFloat() * 0.5f
+          4 -> 0.7f + rng.nextFloat() * 0.35f
+          else -> 0.52f + rng.nextFloat() * 0.42f
         }
       pColor[pHead] = color
       pKind[pHead] = kind
       pHead = (pHead + 1) % maxParticles
     }
   }
+
+  private fun activeFlyerCount(width: Float): Int = if (width >= 600f) 3 else 2
 
   fun update(dt: Float, width: Float, height: Float, config: WallpaperConfig) {
     val speedMul = config.speed
@@ -652,9 +654,9 @@ internal class IceSkatingRenderer {
       advanceChapter()
     }
 
-    if (windGustBoost > 0f) windGustBoost = (windGustBoost - dt * 0.8f).coerceAtLeast(0f)
-    if (goalFlashLeft > 0f) goalFlashLeft = (goalFlashLeft - dt * 1.4f).coerceAtLeast(0f)
-    if (goalFlashRight > 0f) goalFlashRight = (goalFlashRight - dt * 1.4f).coerceAtLeast(0f)
+    if (windGustBoost > 0f) windGustBoost = (windGustBoost - dt * 0.65f).coerceAtLeast(0f)
+    if (goalFlashLeft > 0f) goalFlashLeft = (goalFlashLeft - dt * 1.2f).coerceAtLeast(0f)
+    if (goalFlashRight > 0f) goalFlashRight = (goalFlashRight - dt * 1.2f).coerceAtLeast(0f)
 
     when (chapter) {
       Chapter.BUILD_STOVE -> updateBuildStove(dt, width, height, baseDim, speedMul)
@@ -664,17 +666,17 @@ internal class IceSkatingRenderer {
       Chapter.SNOWMAN_BUILD -> updateSnowmanBuild(dt, width, height, baseDim, speedMul)
     }
 
-    // Age user swipe trail
+    // Age user swipe grooves
     for (t in 0 until uTrailCount) {
       val idx = (uTrailHead - 1 - t + maxUserTrail) % maxUserTrail
       uTrailAge[idx] += dt
     }
 
-    // Update snow
+    // Gentle snow fall
     for (i in 0 until snowCount) {
-      snowPhase[i] += dt * 1.8f
-      val gustX = windGustBoost * 68f
-      snowX[i] += (snowVx[i] + gustX + sin(snowPhase[i]) * 11f) * dt * speedMul
+      snowPhase[i] += dt * 1.5f
+      val gustX = windGustBoost * 58f
+      snowX[i] += (snowVx[i] + gustX + sin(snowPhase[i]) * 10f) * dt * speedMul
       snowY[i] += snowVy[i] * dt * speedMul
       if (snowY[i] > height + 12f) {
         snowY[i] = -10f
@@ -683,30 +685,28 @@ internal class IceSkatingRenderer {
       if (snowX[i] > width + 12f) snowX[i] = -10f
     }
 
-    // Update particles
     for (i in 0 until maxParticles) {
       if (pAge[i] < pMaxAge[i]) {
         pAge[i] += dt
         val k = pKind[i]
         if (k == 3) {
-          pVy[i] += 110f * dt
+          pVy[i] += 105f * dt
           pVx[i] *= 0.96f
         } else if (k == 0 || k == 4) {
           pVx[i] *= 0.93f
           pVy[i] *= 0.93f
         } else {
-          pVx[i] += sin(pAge[i] * 6f + i) * 18f * dt
+          pVx[i] += sin(pAge[i] * 5.2f + i) * 16f * dt
         }
         pX[i] += pVx[i] * dt
         pY[i] += pVy[i] * dt
       }
     }
 
-    // Update tap frost blooms
     for (i in 0 until maxBlooms) {
-      if (bloomAge[i] < 0.72f) {
+      if (bloomAge[i] < 0.78f) {
         bloomAge[i] += dt
-        val p = (bloomAge[i] / 0.72f).coerceIn(0f, 1f)
+        val p = (bloomAge[i] / 0.78f).coerceIn(0f, 1f)
         bloomR[i] = 6f + bloomMaxR[i] * (1f - (1f - p) * (1f - p))
       }
     }
@@ -714,79 +714,67 @@ internal class IceSkatingRenderer {
 
   private fun updateBuildStove(dt: Float, width: Float, height: Float, baseDim: Float, speedMul: Float) {
     val t = chapterTime
-    val ringR = baseDim * 0.145f
+    val offMargin = baseDim * 0.34f
+    val ringR = baseDim * 0.175f
     val n = actors.size
     when {
-      t < 2.4f -> {
-        // Phase 1: Carry clay bricks in from sides to center stove site
-        stoveBuildProgress = ((t - 1.2f) / 1.2f).coerceIn(0f, 0.18f)
+      t < 6.0f -> {
+        stoveBuildProgress = ((t - 3.6f) / 2.4f).coerceIn(0f, 0.18f)
         stoveFireIntensity = 0f
         for (i in 0 until n) {
           val a = actors[i]
           val seatAng = (i.toFloat() / n) * (2f * PI.toFloat()) - PI.toFloat() / 2f
-          val tx = stoveX + cos(seatAng) * ringR
-          val ty = stoveY + sin(seatAng) * ringR * 0.65f
-          a.pose = ActorPose.CARRY_BRICK
-          steerActor(a, tx, ty, stoveX, stoveY, dt, width, height, 1.0f * speedMul, leaveTrail = true)
+          a.pose = Pose.CARRY_BRICK
+          steerActor(a, stoveX + cos(seatAng) * ringR, stoveY + sin(seatAng) * ringR * 0.68f, stoveX, stoveY, dt, baseDim, 0.95f * speedMul, leaveTrail = true)
         }
       }
-      t < 5.6f -> {
-        // Phase 2: Kneel/pat and trowel bricks to build the dome brick stove + chimney
-        stoveBuildProgress = 0.18f + ((t - 2.4f) / 3.0f).coerceIn(0f, 0.82f)
+      t < 14.0f -> {
+        stoveBuildProgress = 0.18f + ((t - 6.0f) / 7.5f).coerceIn(0f, 0.82f)
         stoveFireIntensity = 0f
         buildDustTimer -= dt
         if (buildDustTimer <= 0f) {
-          buildDustTimer = 0.22f
-          spawnParticles(stoveX, stoveY - baseDim * 0.03f, 3, 46f, kind = 4, color = Color.rgb(218, 174, 146))
+          buildDustTimer = 0.32f
+          spawnParticles(stoveX, stoveY - baseDim * 0.03f, 3, 42f, kind = 4, color = Color.rgb(218, 174, 146))
         }
         for (i in 0 until n) {
           val a = actors[i]
           val seatAng = (i.toFloat() / n) * (2f * PI.toFloat()) - PI.toFloat() / 2f
-          val bob = sin(t * 6f + i) * 4f
-          val tx = stoveX + cos(seatAng) * (ringR * 0.92f)
-          val ty = stoveY + sin(seatAng) * (ringR * 0.62f) + bob
-          a.pose = ActorPose.PAT_BUILD
-          steerActor(a, tx, ty, stoveX, stoveY, dt, width, height, 0.72f * speedMul, leaveTrail = false)
+          val bob = sin(t * 3.8f + i) * 3.5f
+          a.pose = Pose.PAT_BUILD
+          steerActor(a, stoveX + cos(seatAng) * (ringR * 0.94f), stoveY + sin(seatAng) * (ringR * 0.64f) + bob, stoveX, stoveY, dt, baseDim, 0.65f * speedMul, leaveTrail = false)
         }
       }
-      t < 9.4f -> {
-        // Phase 3: Light stove inside hearth door -> chimney puffs gentle smoke -> gather & warm hands!
+      t < 24.0f -> {
         stoveBuildProgress = 1f
-        val litP = ((t - 5.6f) / 0.8f).coerceIn(0f, 1f)
-        stoveFireIntensity = litP
+        stoveFireIntensity = ((t - 14.0f) / 1.4f).coerceIn(0f, 1f)
         smokeSpawnTimer -= dt
         if (smokeSpawnTimer <= 0f) {
-          smokeSpawnTimer = 0.28f
-          val chimneyX = stoveX + baseDim * 0.025f
-          val chimneyY = stoveY - baseDim * 0.145f
-          spawnParticles(chimneyX, chimneyY, 1, 28f, kind = 2, color = Color.rgb(240, 246, 252))
-          if (rng.nextFloat() < 0.35f) {
-            spawnParticles(stoveX, stoveY - baseDim * 0.015f, 1, 24f, kind = 1, color = Color.rgb(255, 198, 92))
+          smokeSpawnTimer = 0.34f
+          spawnParticles(stoveX + baseDim * 0.025f, stoveY - baseDim * 0.17f, 1, 24f, kind = 2, color = Color.rgb(240, 246, 252))
+          if (rng.nextFloat() < 0.30f) {
+            spawnParticles(stoveX, stoveY - baseDim * 0.015f, 1, 22f, kind = 1, color = Color.rgb(255, 198, 92))
           }
         }
         for (i in 0 until n) {
           val a = actors[i]
           val seatAng = (i.toFloat() / n) * (2f * PI.toFloat()) - PI.toFloat() / 2f
-          val tx = stoveX + cos(seatAng) * (ringR * 1.05f)
-          val ty = stoveY + sin(seatAng) * (ringR * 0.72f)
-          a.pose = ActorPose.WARM_HANDS
-          steerActor(a, tx, ty, stoveX, stoveY, dt, width, height, 0.68f * speedMul, leaveTrail = false)
+          a.pose = Pose.WARM_HANDS
+          steerActor(a, stoveX + cos(seatAng) * (ringR * 1.08f), stoveY + sin(seatAng) * (ringR * 0.74f), stoveX, stoveY, dt, baseDim, 0.62f * speedMul, leaveTrail = false)
         }
       }
       else -> {
-        // Phase 4: Extinguish with steam puff, pack bricks neatly away to the ice edge
-        val p = ((t - 9.4f) / 2.2f).coerceIn(0f, 1f)
-        if (stoveFireIntensity > 0.1f && p > 0.05f) {
-          spawnParticles(stoveX, stoveY - baseDim * 0.02f, 5, 42f, kind = 2, color = Color.WHITE)
+        val p = ((t - 24.0f) / 5.2f).coerceIn(0f, 1f)
+        if (stoveFireIntensity > 0.1f && p > 0.06f) {
+          spawnParticles(stoveX, stoveY - baseDim * 0.02f, 4, 38f, kind = 2, color = Color.WHITE)
         }
-        stoveFireIntensity = (1f - p * 3f).coerceIn(0f, 1f)
-        stoveBuildProgress = (1f - p * 1.15f).coerceIn(0f, 1f)
+        stoveFireIntensity = (1f - p * 3.5f).coerceIn(0f, 1f)
+        stoveBuildProgress = (1f - p * 1.55f).coerceIn(0f, 1f)
         for (i in 0 until n) {
           val a = actors[i]
-          val edgeX = if (i % 2 == 0) width * 0.07f else width * 0.93f
-          val edgeY = height * (0.34f + (i / 2) * 0.16f)
-          a.pose = ActorPose.CARRY_BRICK
-          steerActor(a, edgeX, edgeY, edgeX, edgeY, dt, width, height, 1.15f * speedMul, leaveTrail = true)
+          val exitX = if (i % 2 == 0) -offMargin else width + offMargin
+          val exitY = height * (0.34f + (i / 2) * 0.16f)
+          a.pose = Pose.CARRY_BRICK
+          steerActor(a, exitX, exitY, exitX, exitY, dt, baseDim, 1.05f * speedMul, leaveTrail = true)
         }
       }
     }
@@ -794,6 +782,7 @@ internal class IceSkatingRenderer {
 
   private fun updateHockeyMatch(dt: Float, width: Float, height: Float, baseDim: Float, speedMul: Float) {
     val t = chapterTime
+    val offMargin = baseDim * 0.34f
     val goalTargetLeftX = width * 0.17f
     val goalTargetRightX = width * 0.83f
     val goalTargetY = height * 0.54f
@@ -802,13 +791,12 @@ internal class IceSkatingRenderer {
     goalsVisible = true
 
     when {
-      t < 2.6f -> {
-        // Phase 1: Physically carry left & right hockey goals onto the ice!
-        val p = (t / 2.4f).coerceIn(0f, 1f)
+      t < 6.0f -> {
+        val p = (t / 5.4f).coerceIn(0f, 1f)
         val ease = 1f - (1f - p) * (1f - p)
-        leftGoalX = -goalW + (goalTargetLeftX + goalW) * ease
+        leftGoalX = -offMargin + (goalTargetLeftX + offMargin) * ease
         leftGoalY = goalTargetY
-        rightGoalX = (width + goalW) - (width + goalW - goalTargetRightX) * ease
+        rightGoalX = (width + offMargin) - (width + offMargin - goalTargetRightX) * ease
         rightGoalY = goalTargetY
         rinkLineAlpha = ease
         puckX = width * 0.50f
@@ -818,16 +806,16 @@ internal class IceSkatingRenderer {
 
         for (i in 0 until n) {
           val a = actors[i]
-          a.pose = ActorPose.HOCKEY_CARRY
+          a.pose = Pose.HOCKEY_CARRY
           val tx: Float
           val ty: Float
           when (i) {
             0 -> {
-              tx = leftGoalX + goalW * 0.55f
+              tx = leftGoalX + goalW * 0.56f
               ty = leftGoalY - baseDim * 0.02f
             }
             1 -> {
-              tx = rightGoalX - goalW * 0.55f
+              tx = rightGoalX - goalW * 0.56f
               ty = rightGoalY - baseDim * 0.02f
             }
             else -> {
@@ -836,11 +824,10 @@ internal class IceSkatingRenderer {
               ty = goalTargetY + (if (i < 4) -1f else 1f) * height * 0.11f
             }
           }
-          steerActor(a, tx, ty, width * 0.5f, goalTargetY, dt, width, height, 1.05f * speedMul, leaveTrail = true)
+          steerActor(a, tx, ty, width * 0.5f, goalTargetY, dt, baseDim, 0.96f * speedMul, leaveTrail = true)
         }
       }
-      t < 11.8f -> {
-        // Phase 2: Real tactical mini hockey game!
+      t < 28.0f -> {
         leftGoalX = goalTargetLeftX
         rightGoalX = goalTargetRightX
         leftGoalY = goalTargetY
@@ -852,9 +839,8 @@ internal class IceSkatingRenderer {
           for (i in 0 until n) {
             val a = actors[i]
             val scoringTeamEven = goalFlashRight > 0f
-            val isScorerTeam = (i % 2 == 0) == scoringTeamEven
-            a.pose = if (isScorerTeam) ActorPose.CHEER else ActorPose.HOCKEY_PLAY
-            steerActor(a, a.x, a.y, width * 0.5f, goalTargetY, dt, width, height, 0.3f, leaveTrail = false)
+            a.pose = if ((i % 2 == 0) == scoringTeamEven) Pose.CHEER else Pose.HOCKEY_PLAY
+            steerActor(a, a.x, a.y, width * 0.5f, goalTargetY, dt, baseDim, 0.25f, leaveTrail = false)
           }
           if (goalPauseTimer <= 0f) {
             puckX = width * 0.50f
@@ -867,16 +853,14 @@ internal class IceSkatingRenderer {
         }
 
         puckActionCooldown = (puckActionCooldown - dt).coerceAtLeast(0f)
-        puckDekePhase += dt * 11f * speedMul
+        puckDekePhase += dt * 7.5f * speedMul
 
-        // Puck physics when free (passing / shooting)
         if (puckOwnerIndex !in 0 until n) {
           puckX += puckVx * dt
           puckY += puckVy * dt
-          puckVx *= 0.985f
-          puckVy *= 0.985f
+          puckVx *= 0.986f
+          puckVy *= 0.986f
 
-          // Soft rink boards bounce
           val topBoard = height * 0.24f
           val botBoard = height * 0.84f
           if (puckY < topBoard) {
@@ -887,20 +871,17 @@ internal class IceSkatingRenderer {
             puckVy = -kotlin.math.abs(puckVy) * 0.78f
           }
 
-          // Check goalie saves & goals!
           val goalHalfY = baseDim * 0.082f
           if (puckX <= leftGoalX + goalW * 0.32f) {
             if (kotlin.math.abs(puckY - leftGoalY) < goalHalfY) {
-              if (actors.isNotEmpty() && hypot(actors[0].x - puckX, actors[0].y - puckY) < baseDim * 0.068f) {
-                // Crisp goalie pad save!
-                puckVx = kotlin.math.abs(puckVx) * 0.75f + 60f
-                puckVy += (rng.nextFloat() - 0.5f) * 90f
-                spawnParticles(puckX, puckY, 6, 62f, kind = 0, color = Color.WHITE)
+              if (actors.isNotEmpty() && hypot(actors[0].x - puckX, actors[0].y - puckY) < baseDim * 0.072f) {
+                puckVx = kotlin.math.abs(puckVx) * 0.74f + 50f
+                puckVy += (rng.nextFloat() - 0.5f) * 80f
+                spawnParticles(puckX, puckY, 6, 54f, kind = 0, color = Color.WHITE)
               } else {
-                // GOAL for Teal team!
                 goalFlashLeft = 1.0f
-                goalPauseTimer = 1.45f
-                spawnParticles(leftGoalX, leftGoalY, 14, 96f, kind = 3, color = teamTeal)
+                goalPauseTimer = 2.4f
+                spawnParticles(leftGoalX, leftGoalY, 14, 90f, kind = 3, color = teamTeal)
               }
             } else {
               puckX = leftGoalX + goalW * 0.32f
@@ -908,15 +889,14 @@ internal class IceSkatingRenderer {
             }
           } else if (puckX >= rightGoalX - goalW * 0.32f) {
             if (kotlin.math.abs(puckY - rightGoalY) < goalHalfY) {
-              if (n > 1 && hypot(actors[1].x - puckX, actors[1].y - puckY) < baseDim * 0.068f) {
-                puckVx = -kotlin.math.abs(puckVx) * 0.75f - 60f
-                puckVy += (rng.nextFloat() - 0.5f) * 90f
-                spawnParticles(puckX, puckY, 6, 62f, kind = 0, color = Color.WHITE)
+              if (n > 1 && hypot(actors[1].x - puckX, actors[1].y - puckY) < baseDim * 0.072f) {
+                puckVx = -kotlin.math.abs(puckVx) * 0.74f - 50f
+                puckVy += (rng.nextFloat() - 0.5f) * 80f
+                spawnParticles(puckX, puckY, 6, 54f, kind = 0, color = Color.WHITE)
               } else {
-                // GOAL for Red team!
                 goalFlashRight = 1.0f
-                goalPauseTimer = 1.45f
-                spawnParticles(rightGoalX, rightGoalY, 14, 96f, kind = 3, color = teamRed)
+                goalPauseTimer = 2.4f
+                spawnParticles(rightGoalX, rightGoalY, 14, 90f, kind = 3, color = teamRed)
               }
             } else {
               puckX = rightGoalX - goalW * 0.32f
@@ -924,123 +904,112 @@ internal class IceSkatingRenderer {
             }
           }
 
-          // Allow closest skater to cleanly receive/intercept puck
           if (puckActionCooldown <= 0f) {
             for (i in 2 until n) {
-              if (hypot(actors[i].x - puckX, actors[i].y - puckY) < baseDim * 0.065f) {
+              if (hypot(actors[i].x - puckX, actors[i].y - puckY) < baseDim * 0.068f) {
                 puckOwnerIndex = i
-                puckActionCooldown = 1.05f + rng.nextFloat() * 0.65f
+                puckActionCooldown = 1.85f + rng.nextFloat() * 1.15f
                 break
               }
             }
           }
         } else {
-          // Smooth rhythmic stickhandling / deking in front of carrier's blade!
           val carrier = actors[puckOwnerIndex]
           val teamEven = puckOwnerIndex % 2 == 0
           val attackDir = if (teamEven) 1f else -1f
-          val dekeSide = sin(puckDekePhase) * carrier.scale * 0.24f
+          val dekeSide = sin(puckDekePhase) * carrier.scale * 0.22f
           puckX = carrier.x + attackDir * carrier.scale * 0.62f
           puckY = carrier.y + carrier.scale * 0.28f + dekeSide
 
-          // After stickhandling for a moment, execute a real wrist pass OR shot on goal!
           if (puckActionCooldown <= 0f) {
             val targetGoalX = if (teamEven) rightGoalX else leftGoalX
             val distToGoal = kotlin.math.abs(targetGoalX - carrier.x)
             val teammateIdx = (2 until n).firstOrNull { it != puckOwnerIndex && (it % 2 == 0) == teamEven }
-            if (distToGoal < width * 0.36f || teammateIdx == null || rng.nextFloat() < 0.45f) {
-              // Wrist shot aimed cleanly toward upper or lower net corner!
+            if (distToGoal < width * 0.36f || teammateIdx == null || rng.nextFloat() < 0.42f) {
               val aimY = goalTargetY + (if (rng.nextBoolean()) -1f else 1f) * baseDim * 0.05f
               val dx = targetGoalX - puckX
               val dy = aimY - puckY
               val d = hypot(dx, dy).coerceAtLeast(1f)
-              val shotSpd = baseDim * 0.92f * speedMul
+              val shotSpd = baseDim * 0.74f * speedMul
               puckOwnerIndex = -1
               puckVx = (dx / d) * shotSpd
               puckVy = (dy / d) * shotSpd
-              puckActionCooldown = 0.55f
-              spawnParticles(puckX, puckY, 5, 58f, kind = 0, color = Color.WHITE)
+              puckActionCooldown = 0.7f
+              spawnParticles(puckX, puckY, 5, 52f, kind = 0, color = Color.WHITE)
             } else {
-              // Crisp tape-to-tape pass to teammate!
               val mate = actors[teammateIdx]
               val dx = mate.x - puckX
               val dy = mate.y - puckY
               val d = hypot(dx, dy).coerceAtLeast(1f)
-              val passSpd = baseDim * 0.68f * speedMul
+              val passSpd = baseDim * 0.56f * speedMul
               puckOwnerIndex = -1
               puckVx = (dx / d) * passSpd
               puckVy = (dy / d) * passSpd
-              puckActionCooldown = 0.35f
+              puckActionCooldown = 0.48f
             }
           }
         }
 
-        // Update goalie & skater tactical movement
         for (i in 0 until n) {
           val a = actors[i]
-          a.pose = ActorPose.HOCKEY_PLAY
+          a.pose = Pose.HOCKEY_PLAY
           val teamEven = i % 2 == 0
           val tx: Float
           val ty: Float
           when (i) {
             0 -> {
-              // Red goalie guards left crease tracking puck Y
               tx = leftGoalX + goalW * 0.62f
               ty = puckY.coerceIn(leftGoalY - baseDim * 0.068f, leftGoalY + baseDim * 0.068f)
             }
             1 -> {
-              // Teal goalie guards right crease tracking puck Y
               tx = rightGoalX - goalW * 0.62f
               ty = puckY.coerceIn(rightGoalY - baseDim * 0.068f, rightGoalY + baseDim * 0.068f)
             }
             puckOwnerIndex -> {
-              // Puck carrier drives diagonally toward opposing slot while deking
-              tx = if (teamEven) width * 0.66f else width * 0.34f
-              ty = goalTargetY + sin(t * 2.2f + i) * height * 0.14f
+              tx = if (teamEven) width * 0.65f else width * 0.35f
+              ty = goalTargetY + sin(t * 1.1f + i) * height * 0.14f
             }
             else -> {
-              // Open winger/defender either chases loose puck or gets open for a pass
               if (puckOwnerIndex < 0 && i == closestSkaterIndex(puckX, puckY)) {
                 tx = puckX
                 ty = puckY
               } else {
-                val laneY = if (i < 4) goalTargetY - height * 0.14f else goalTargetY + height * 0.14f
-                tx = (puckX + (if (teamEven) width * 0.08f else -width * 0.08f)).coerceIn(width * 0.25f, width * 0.75f)
-                ty = laneY + sin(t * 1.8f + i) * height * 0.04f
+                val laneY = if (i < 4) goalTargetY - height * 0.15f else goalTargetY + height * 0.15f
+                tx = (puckX + (if (teamEven) width * 0.10f else -width * 0.10f)).coerceIn(width * 0.25f, width * 0.75f)
+                ty = laneY + sin(t * 1.0f + i) * height * 0.04f
               }
             }
           }
-          val spd = if (i < 2) 0.92f else 1.24f
-          steerActor(a, tx, ty, puckX, puckY, dt, width, height, spd * speedMul, leaveTrail = true)
+          val spd = if (i < 2) 0.72f else 1.02f
+          steerActor(a, tx, ty, puckX, puckY, dt, baseDim, spd * speedMul, leaveTrail = true)
         }
       }
       else -> {
-        // Phase 3: Carry both hockey goals briskly off the ice so rink is clean again!
-        val p = ((t - 11.8f) / 2.2f).coerceIn(0f, 1f)
-        leftGoalX = goalTargetLeftX - (goalTargetLeftX + goalW * 1.3f) * p
-        rightGoalX = goalTargetRightX + (width + goalW * 1.3f - goalTargetRightX) * p
-        rinkLineAlpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+        val p = ((t - 28.0f) / 5.4f).coerceIn(0f, 1f)
+        leftGoalX = goalTargetLeftX - (goalTargetLeftX + offMargin) * p
+        rightGoalX = goalTargetRightX + (width + offMargin - goalTargetRightX) * p
+        rinkLineAlpha = (1f - p * 1.35f).coerceIn(0f, 1f)
         puckOwnerIndex = -1
         for (i in 0 until n) {
           val a = actors[i]
-          a.pose = ActorPose.HOCKEY_CARRY
+          a.pose = Pose.HOCKEY_CARRY
           val tx: Float
           val ty: Float
           when (i) {
             0 -> {
-              tx = leftGoalX + goalW * 0.55f
+              tx = leftGoalX + goalW * 0.56f
               ty = leftGoalY - baseDim * 0.02f
             }
             1 -> {
-              tx = rightGoalX - goalW * 0.55f
+              tx = rightGoalX - goalW * 0.56f
               ty = rightGoalY - baseDim * 0.02f
             }
             else -> {
-              tx = if (i % 2 == 0) width * 0.06f else width * 0.94f
-              ty = goalTargetY + (if (i < 4) -1f else 1f) * height * 0.12f
+              tx = if (i % 2 == 0) -offMargin else width + offMargin
+              ty = goalTargetY + (if (i < 4) -1f else 1f) * height * 0.14f
             }
           }
-          steerActor(a, tx, ty, tx, ty, dt, width, height, 1.18f * speedMul, leaveTrail = true)
+          steerActor(a, tx, ty, tx, ty, dt, baseDim, 1.06f * speedMul, leaveTrail = true)
         }
       }
     }
@@ -1061,86 +1030,83 @@ internal class IceSkatingRenderer {
 
   private fun updateIceDrillFish(dt: Float, width: Float, height: Float, baseDim: Float, speedMul: Float) {
     val t = chapterTime
+    val offMargin = baseDim * 0.34f
     val n = actors.size
-    fishPhase += dt * 1.6f * speedMul
+    fishPhase += dt * 1.25f * speedMul
     if (fishJumpTimer > 0f) fishJumpTimer = (fishJumpTimer - dt).coerceAtLeast(0f)
 
     when {
-      t < 2.2f -> {
-        // Carry auger, bucket & fishing rods to drilling spot
+      t < 5.5f -> {
         holeOpenProgress = 0f
         showBucket = false
         augerActive = false
         for (i in 0 until n) {
           val a = actors[i]
-          a.pose = if (i == 0) ActorPose.HOLD_AUGER else ActorPose.SKATE
+          a.pose = if (i == 0) Pose.HOLD_AUGER else Pose.SKATE
           val ang = (i.toFloat() / n) * (2f * PI.toFloat())
-          val r = if (i == 0) baseDim * 0.045f else baseDim * 0.16f
-          steerActor(a, holeX + cos(ang) * r, holeY + sin(ang) * r * 0.7f, holeX, holeY, dt, width, height, 1.0f * speedMul, leaveTrail = true)
+          val r = if (i == 0) baseDim * 0.045f else baseDim * 0.19f
+          steerActor(a, holeX + cos(ang) * r, holeY + sin(ang) * r * 0.72f, holeX, holeY, dt, baseDim, 0.94f * speedMul, leaveTrail = true)
         }
       }
-      t < 5.4f -> {
-        // Lead character actively cranks spiral ice auger while hole opens smoothly & chips spray!
-        val p = ((t - 2.2f) / 3.0f).coerceIn(0f, 1f)
+      t < 12.5f -> {
+        val p = ((t - 5.5f) / 6.6f).coerceIn(0f, 1f)
         holeOpenProgress = p
         showBucket = p > 0.65f
         augerActive = true
-        augerSpin += dt * 14f * speedMul
+        augerSpin += dt * 10f * speedMul
         drillChipTimer -= dt
         if (drillChipTimer <= 0f) {
-          drillChipTimer = 0.14f
-          spawnParticles(holeX, holeY, 4, 72f, kind = 0, color = Color.rgb(232, 248, 255))
+          drillChipTimer = 0.22f
+          spawnParticles(holeX, holeY, 3, 62f, kind = 0, color = Color.rgb(232, 248, 255))
         }
         for (i in 0 until n) {
           val a = actors[i]
           if (i == 0) {
-            a.pose = ActorPose.HOLD_AUGER
-            steerActor(a, holeX + baseDim * 0.03f, holeY - baseDim * 0.04f, holeX, holeY, dt, width, height, 0.8f * speedMul, leaveTrail = false)
+            a.pose = Pose.HOLD_AUGER
+            steerActor(a, holeX + baseDim * 0.03f, holeY - baseDim * 0.045f, holeX, holeY, dt, baseDim, 0.7f * speedMul, leaveTrail = false)
           } else {
-            a.pose = ActorPose.WARM_HANDS
+            a.pose = Pose.WARM_HANDS
             val ang = (i.toFloat() / n) * (2f * PI.toFloat())
-            val r = baseDim * 0.18f
-            steerActor(a, holeX + cos(ang) * r, holeY + sin(ang) * r * 0.72f, holeX, holeY, dt, width, height, 0.6f * speedMul, leaveTrail = false)
+            val r = baseDim * 0.21f
+            steerActor(a, holeX + cos(ang) * r, holeY + sin(ang) * r * 0.72f, holeX, holeY, dt, baseDim, 0.55f * speedMul, leaveTrail = false)
           }
         }
       }
-      t < 10.8f -> {
-        // Real ice fishing with curved rods, sagging line & jumping fish!
+      t < 24.5f -> {
         holeOpenProgress = 1f
         showBucket = true
         augerActive = false
-        if (fishJumpTimer <= 0f && rng.nextFloat() < dt * 0.42f) {
+        if (fishJumpTimer <= 0f && rng.nextFloat() < dt * 0.24f) {
           fishJumpTimer = 1.0f
-          spawnParticles(holeX, holeY, 8, 56f, kind = 0, color = Color.rgb(218, 244, 255))
+          spawnParticles(holeX, holeY, 8, 52f, kind = 0, color = Color.rgb(218, 244, 255))
         }
         for (i in 0 until n) {
           val a = actors[i]
           if (i < 3) {
-            a.pose = ActorPose.FISH
-            val ang = (i - 1) * 1.15f - 0.15f
-            val r = baseDim * 0.135f
-            steerActor(a, holeX + cos(ang) * r, holeY + sin(ang) * r * 0.72f, holeX, holeY, dt, width, height, 0.7f * speedMul, leaveTrail = false)
+            a.pose = Pose.FISH
+            val ang = (i - 1) * 1.25f - 0.12f
+            val r = baseDim * 0.155f
+            steerActor(a, holeX + cos(ang) * r, holeY + sin(ang) * r * 0.72f, holeX, holeY, dt, baseDim, 0.62f * speedMul, leaveTrail = false)
           } else {
-            a.pose = ActorPose.SKATE
-            val orbit = t * 0.9f + i * 2.1f
+            a.pose = Pose.SKATE
+            val orbit = t * 0.42f + i * 2.1f
             val tx = width * (0.5f + cos(orbit) * 0.34f)
-            val ty = height * (0.5f + sin(orbit * 1.4f) * 0.25f)
-            steerActor(a, tx, ty, tx, ty, dt, width, height, 1.05f * speedMul, leaveTrail = true)
+            val ty = height * (0.5f + sin(orbit * 1.25f) * 0.26f)
+            steerActor(a, tx, ty, tx, ty, dt, baseDim, 0.85f * speedMul, leaveTrail = true)
           }
         }
       }
       else -> {
-        // Cover hole back cleanly & pack gear out
-        val p = ((t - 10.8f) / 2.0f).coerceIn(0f, 1f)
-        holeOpenProgress = (1f - p * 1.25f).coerceIn(0f, 1f)
-        showBucket = p < 0.35f
+        val p = ((t - 24.5f) / 5.0f).coerceIn(0f, 1f)
+        holeOpenProgress = (1f - p * 1.45f).coerceIn(0f, 1f)
+        showBucket = p < 0.32f
         augerActive = false
         for (i in 0 until n) {
           val a = actors[i]
-          a.pose = if (i == 0) ActorPose.HOLD_AUGER else ActorPose.SKATE
-          val edgeX = if (i % 2 == 0) width * 0.08f else width * 0.92f
-          val edgeY = height * (0.34f + (i / 2) * 0.16f)
-          steerActor(a, edgeX, edgeY, edgeX, edgeY, dt, width, height, 1.15f * speedMul, leaveTrail = true)
+          a.pose = if (i == 0) Pose.HOLD_AUGER else Pose.SKATE
+          val exitX = if (i % 2 == 0) -offMargin else width + offMargin
+          val exitY = height * (0.34f + (i / 2) * 0.16f)
+          steerActor(a, exitX, exitY, exitX, exitY, dt, baseDim, 1.05f * speedMul, leaveTrail = true)
         }
       }
     }
@@ -1148,131 +1114,152 @@ internal class IceSkatingRenderer {
 
   private fun updateKiteFlying(dt: Float, width: Float, height: Float, baseDim: Float, speedMul: Float) {
     val t = chapterTime
+    val offMargin = baseDim * 0.34f
+    val flyers = activeFlyerCount(width)
     val n = actors.size
-    val flyers = minOf(4, n)
 
     when {
-      t < 2.0f -> {
-        kiteAltitude = 0.08f
+      t < 5.0f -> {
+        kiteAltitude = 0.06f
         for (i in 0 until n) {
           val a = actors[i]
-          a.pose = if (i < flyers) ActorPose.HOLD_KITE_SPOOL else ActorPose.SKATE
-          val tx = width * (0.18f + (i % 3) * 0.14f)
-          val ty = height * (0.64f + (i % 2) * 0.10f)
-          steerActor(a, tx, ty, width * 0.8f, height * 0.5f, dt, width, height, 1.0f * speedMul, leaveTrail = true)
+          if (i < flyers) {
+            a.pose = Pose.HOLD_KITE_SPOOL
+            val laneX = width * ((i + 0.5f) / flyers)
+            steerActor(a, laneX, height * 0.68f, laneX + 40f, height * 0.45f, dt, baseDim, 0.92f * speedMul, leaveTrail = true)
+          } else {
+            // Non-flyers stay cleanly off-screen so kite lanes stay airy & untangled!
+            a.pose = Pose.SKATE
+            val parkX = if (i % 2 == 0) -offMargin else width + offMargin
+            steerActor(a, parkX, height * 0.45f, parkX, height * 0.45f, dt, baseDim, 0.9f, leaveTrail = false)
+          }
         }
       }
-      t < 4.6f -> {
-        // Sprint diagonally across the ice to catch wind & launch kites skyward!
-        val p = ((t - 2.0f) / 2.4f).coerceIn(0f, 1f)
-        kiteAltitude = (0.08f + p * 0.92f).coerceIn(0f, 1f)
-        for (i in 0 until n) {
+      t < 10.0f -> {
+        val p = ((t - 5.0f) / 4.8f).coerceIn(0f, 1f)
+        kiteAltitude = (0.06f + p * 0.94f).coerceIn(0f, 1f)
+        for (i in 0 until flyers) {
           val a = actors[i]
-          a.pose = if (i < flyers) ActorPose.HOLD_KITE_SPOOL else ActorPose.SKATE
-          val tx = width * (0.24f + p * 0.56f) - (i % 2) * baseDim * 0.11f
-          val ty = height * (0.66f - (i % 3) * 0.09f)
-          steerActor(a, tx, ty, tx + 60f, ty - 20f, dt, width, height, 1.38f * speedMul, leaveTrail = true)
+          a.pose = Pose.HOLD_KITE_SPOOL
+          val baseLaneX = width * ((i + 0.5f) / flyers)
+          val shift = sin(p * PI.toFloat()) * width * 0.08f
+          steerActor(a, baseLaneX + shift, height * (0.68f - p * 0.06f), baseLaneX + 60f, height * 0.3f, dt, baseDim, 1.08f * speedMul, leaveTrail = true)
         }
       }
-      t < 10.8f -> {
-        // Soaring high with figure-8 arcs, gentle running tugs beneath!
-        kiteAltitude = (1f + windGustBoost * 0.25f).coerceIn(0f, 1.25f)
-        for (i in 0 until n) {
+      t < 22.5f -> {
+        kiteAltitude = (1f + windGustBoost * 0.22f).coerceIn(0f, 1.22f)
+        for (i in 0 until flyers) {
           val a = actors[i]
-          a.pose = if (i < flyers) ActorPose.HOLD_KITE_SPOOL else ActorPose.SKATE
-          val phase = t * 1.15f + i * 1.6f
-          val tx = width * (0.50f + cos(phase) * 0.30f)
-          val ty = height * (0.62f + sin(phase * 1.6f) * 0.14f)
-          steerActor(a, tx, ty, tx + cos(phase) * 40f, ty - 80f, dt, width, height, 1.18f * speedMul, leaveTrail = true)
+          a.pose = Pose.HOLD_KITE_SPOOL
+          // Strict separated horizontal lane per flyer so strings never cross!
+          val laneCenterX = width * ((i + 0.5f) / flyers)
+          val laneHalfW = (width / flyers) * 0.20f
+          val phase = t * 0.55f + i * 2.1f
+          val tx = laneCenterX + cos(phase) * laneHalfW
+          val ty = height * (0.65f + sin(phase * 1.4f) * 0.09f)
+          steerActor(a, tx, ty, tx + cos(phase) * 30f, ty - 90f, dt, baseDim, 0.85f * speedMul, leaveTrail = true)
         }
       }
       else -> {
-        // Reel kites smoothly down & skate back out
-        val p = ((t - 10.8f) / 2.2f).coerceIn(0f, 1f)
-        kiteAltitude = (1f - p * 1.05f).coerceIn(0f, 1f)
-        for (i in 0 until n) {
+        val p = ((t - 22.5f) / 5.0f).coerceIn(0f, 1f)
+        kiteAltitude = (1f - p * 1.08f).coerceIn(0f, 1f)
+        for (i in 0 until flyers) {
           val a = actors[i]
-          a.pose = if (i < flyers) ActorPose.HOLD_KITE_SPOOL else ActorPose.SKATE
-          val edgeX = if (i % 2 == 0) width * 0.08f else width * 0.92f
-          val edgeY = height * (0.36f + (i / 2) * 0.14f)
-          steerActor(a, edgeX, edgeY, edgeX, edgeY, dt, width, height, 1.18f * speedMul, leaveTrail = true)
+          a.pose = Pose.HOLD_KITE_SPOOL
+          val exitX = if (i % 2 == 0) -offMargin else width + offMargin
+          steerActor(a, exitX, height * (0.60f + i * 0.08f), exitX, height * 0.6f, dt, baseDim, 1.02f * speedMul, leaveTrail = true)
         }
       }
     }
 
-    // Update soaring kite coordinates tethered smoothly above each flyer
+    // Update kite coordinates with lane separation + kite-to-kite avoidance!
     for (i in 0 until flyers) {
       val a = actors[i]
-      val lift = baseDim * (0.04f + kiteAltitude * 0.42f)
-      val swayX = sin(t * 2.3f + i * 1.7f) * baseDim * 0.11f * kiteAltitude
-      val swayY = cos(t * 3.1f + i * 1.3f) * baseDim * 0.04f * kiteAltitude
-      val targetKX = (a.x + swayX + (windGustBoost * 38f) - baseDim * 0.08f * kiteAltitude).coerceIn(32f, width - 32f)
-      val targetKY = (a.y - lift + swayY).coerceIn(38f, height - 48f)
-      a.kiteX += (targetKX - a.kiteX) * (dt * 4.5f).coerceAtMost(1f)
-      a.kiteY += (targetKY - a.kiteY) * (dt * 4.5f).coerceAtMost(1f)
+      val lift = baseDim * (0.06f + kiteAltitude * (0.38f + (i % 2) * 0.08f))
+      val swayX = sin(t * 1.15f + i * 2.2f) * baseDim * 0.07f * kiteAltitude
+      val swayY = cos(t * 1.6f + i * 1.5f) * baseDim * 0.035f * kiteAltitude
+      var targetKX = (a.x + swayX + windGustBoost * 24f).coerceIn(42f, width - 42f)
+      var targetKY = (a.y - lift + swayY).coerceIn(48f, height - 60f)
+
+      // Push kites softly away from each other if ever getting close
+      val minSep = baseDim * 0.24f
+      for (j in 0 until flyers) {
+        if (i == j) continue
+        val other = actors[j]
+        val dx = targetKX - other.kiteX
+        val dy = targetKY - other.kiteY
+        val d = hypot(dx, dy)
+        if (d in 0.001f..minSep) {
+          val push = (minSep - d) * 0.65f
+          targetKX += (dx / d) * push
+          targetKY += (dy / d) * push
+        }
+      }
+
+      a.kiteX += (targetKX - a.kiteX) * (dt * 3.6f).coerceAtMost(1f)
+      a.kiteY += (targetKY - a.kiteY) * (dt * 3.6f).coerceAtMost(1f)
     }
   }
 
   private fun updateSnowmanBuild(dt: Float, width: Float, height: Float, baseDim: Float, speedMul: Float) {
     val t = chapterTime
+    val offMargin = baseDim * 0.34f
     val n = actors.size
     when {
-      t < 3.0f -> {
-        val p = (t / 2.8f).coerceIn(0f, 1f)
+      t < 6.0f -> {
+        val p = (t / 5.6f).coerceIn(0f, 1f)
         snowmanProgress = (p * 0.25f).coerceIn(0f, 0.25f)
         for (i in 0 until n) {
           val a = actors[i]
           if (i < 2) {
-            a.pose = ActorPose.ROLL_SNOWBALL
+            a.pose = Pose.ROLL_SNOWBALL
             val side = if (i == 0) -1f else 1f
-            val tx = snowmanX + side * baseDim * (0.34f - p * 0.24f)
-            val ty = snowmanY + baseDim * 0.02f
-            steerActor(a, tx, ty, snowmanX, snowmanY, dt, width, height, 0.96f * speedMul, leaveTrail = true)
+            steerActor(a, snowmanX + side * baseDim * (0.48f - p * 0.36f), snowmanY + baseDim * 0.02f, snowmanX, snowmanY, dt, baseDim, 0.85f * speedMul, leaveTrail = true)
           } else {
-            a.pose = ActorPose.SKATE
-            val ang = t * 1.1f + i * 1.9f
-            steerActor(a, snowmanX + cos(ang) * baseDim * 0.28f, snowmanY + sin(ang) * baseDim * 0.19f, snowmanX, snowmanY, dt, width, height, 0.9f * speedMul, leaveTrail = true)
+            a.pose = Pose.SKATE
+            val ang = t * 0.48f + i * 1.9f
+            steerActor(a, snowmanX + cos(ang) * baseDim * 0.32f, snowmanY + sin(ang) * baseDim * 0.22f, snowmanX, snowmanY, dt, baseDim, 0.78f * speedMul, leaveTrail = true)
           }
         }
       }
-      t < 6.4f -> {
-        val p = ((t - 3.0f) / 3.2f).coerceIn(0f, 1f)
+      t < 14.0f -> {
+        val p = ((t - 6.0f) / 7.5f).coerceIn(0f, 1f)
         snowmanProgress = (0.25f + p * 0.75f).coerceIn(0f, 1f)
         buildDustTimer -= dt
         if (buildDustTimer <= 0f) {
-          buildDustTimer = 0.26f
-          spawnParticles(snowmanX, snowmanY - baseDim * 0.04f, 3, 45f, kind = 0, color = Color.WHITE)
+          buildDustTimer = 0.34f
+          spawnParticles(snowmanX, snowmanY - baseDim * 0.04f, 3, 42f, kind = 0, color = Color.WHITE)
         }
         for (i in 0 until n) {
           val a = actors[i]
           val ang = (i.toFloat() / n) * (2f * PI.toFloat())
-          val r = baseDim * 0.15f
-          a.pose = if (i < 3) ActorPose.PAT_BUILD else ActorPose.WARM_HANDS
-          steerActor(a, snowmanX + cos(ang) * r, snowmanY + sin(ang) * r * 0.7f, snowmanX, snowmanY, dt, width, height, 0.72f * speedMul, leaveTrail = false)
+          val r = baseDim * 0.19f
+          a.pose = if (i < 3) Pose.PAT_BUILD else Pose.WARM_HANDS
+          steerActor(a, snowmanX + cos(ang) * r, snowmanY + sin(ang) * r * 0.72f, snowmanX, snowmanY, dt, baseDim, 0.62f * speedMul, leaveTrail = false)
         }
       }
-      t < 10.0f -> {
+      t < 21.5f -> {
         snowmanProgress = 1f
         for (i in 0 until n) {
           val a = actors[i]
-          val ang = (i.toFloat() / n) * (2f * PI.toFloat()) + sin(t * 1.5f) * 0.12f
-          val r = baseDim * 0.165f
-          a.pose = ActorPose.CHEER
-          steerActor(a, snowmanX + cos(ang) * r, snowmanY + sin(ang) * r * 0.7f, snowmanX, snowmanY, dt, width, height, 0.7f * speedMul, leaveTrail = false)
+          val ang = (i.toFloat() / n) * (2f * PI.toFloat()) + sin(t * 1.1f) * 0.10f
+          val r = baseDim * 0.205f
+          a.pose = Pose.CHEER
+          steerActor(a, snowmanX + cos(ang) * r, snowmanY + sin(ang) * r * 0.72f, snowmanX, snowmanY, dt, baseDim, 0.58f * speedMul, leaveTrail = false)
         }
       }
       else -> {
-        val p = ((t - 10.0f) / 2.0f).coerceIn(0f, 1f)
+        val p = ((t - 21.5f) / 5.0f).coerceIn(0f, 1f)
         if (snowmanProgress > 0.5f && p > 0.08f) {
-          spawnParticles(snowmanX, snowmanY - baseDim * 0.02f, 10, 68f, kind = 0, color = Color.WHITE)
+          spawnParticles(snowmanX, snowmanY - baseDim * 0.02f, 8, 62f, kind = 0, color = Color.WHITE)
         }
-        snowmanProgress = (1f - p * 1.35f).coerceIn(0f, 1f)
+        snowmanProgress = (1f - p * 1.5f).coerceIn(0f, 1f)
         for (i in 0 until n) {
           val a = actors[i]
-          a.pose = ActorPose.SKATE
-          val edgeX = if (i % 2 == 0) width * 0.07f else width * 0.93f
-          val edgeY = height * (0.36f + (i / 2) * 0.16f)
-          steerActor(a, edgeX, edgeY, edgeX, edgeY, dt, width, height, 1.15f * speedMul, leaveTrail = true)
+          a.pose = Pose.SKATE
+          val exitX = if (i % 2 == 0) -offMargin else width + offMargin
+          val exitY = height * (0.36f + (i / 2) * 0.16f)
+          steerActor(a, exitX, exitY, exitX, exitY, dt, baseDim, 1.05f * speedMul, leaveTrail = true)
         }
       }
     }
@@ -1285,47 +1272,62 @@ internal class IceSkatingRenderer {
     faceX: Float,
     faceY: Float,
     dt: Float,
-    width: Float,
-    height: Float,
+    baseDim: Float,
     speedFactor: Float,
     leaveTrail: Boolean,
   ) {
+    // Separation force keeps actors from overlapping or crowding together
+    var sepX = 0f
+    var sepY = 0f
+    val minDist = baseDim * 0.115f
+    for (other in actors) {
+      if (other === a) continue
+      val ox = a.x - other.x
+      val oy = a.y - other.y
+      val d = hypot(ox, oy)
+      if (d in 0.001f..minDist) {
+        val push = ((minDist - d) / minDist) * a.targetSpeed * 0.85f
+        sepX += (ox / d) * push
+        sepY += (oy / d) * push
+      }
+    }
+
     val dx = targetX - a.x
     val dy = targetY - a.y
     val dist = hypot(dx, dy)
     val maxSpd = a.targetSpeed * speedFactor
 
     if (dist > 6f) {
-      val desiredVx = (dx / dist) * minOf(maxSpd, dist * 3.8f)
-      val desiredVy = (dy / dist) * minOf(maxSpd, dist * 3.8f)
-      val blend = (dt * 4.2f).coerceAtMost(1f)
+      val desiredVx = (dx / dist) * minOf(maxSpd, dist * 3.0f) + sepX
+      val desiredVy = (dy / dist) * minOf(maxSpd, dist * 3.0f) + sepY
+      val blend = (dt * 3.6f).coerceAtMost(1f)
       a.vx += (desiredVx - a.vx) * blend
       a.vy += (desiredVy - a.vy) * blend
     } else {
-      a.vx *= 0.80f
-      a.vy *= 0.80f
+      a.vx = a.vx * 0.78f + sepX * dt * 2f
+      a.vy = a.vy * 0.78f + sepY * dt * 2f
     }
 
-    a.x = (a.x + a.vx * dt).coerceIn(a.scale * 0.6f, width - a.scale * 0.6f)
-    a.y = (a.y + a.vy * dt).coerceIn(a.scale * 0.9f, height - a.scale * 0.8f)
+    // NO interior screen clamping so characters genuinely glide in from & exit off-screen!
+    a.x += a.vx * dt
+    a.y += a.vy * dt
 
     val spd = hypot(a.vx, a.vy)
-    val desiredAngle =
-      if (spd > 20f) atan2(a.vy, a.vx) else atan2(faceY - a.y, faceX - a.x)
+    val desiredAngle = if (spd > 16f) atan2(a.vy, a.vx) else atan2(faceY - a.y, faceX - a.x)
     var diff = (desiredAngle - a.angle) % (2f * PI.toFloat())
     if (diff > PI.toFloat()) diff -= 2f * PI.toFloat()
     if (diff < -PI.toFloat()) diff += 2f * PI.toFloat()
-    a.angle += diff * (dt * 7.2f).coerceAtMost(1f)
-    a.stridePhase += dt * (if (spd > 14f) 4.6f + (spd / a.targetSpeed) * 2.4f else 2.2f)
+    a.angle += diff * (dt * 6.0f).coerceAtMost(1f)
+    a.stridePhase += dt * (if (spd > 12f) 4.2f + (spd / a.targetSpeed) * 2.1f else 1.8f)
 
     for (t in 0 until a.trailCount) {
       val idx = (a.trailHead - 1 - t + a.maxTrail) % a.maxTrail
       a.trailAge[idx] += dt
     }
-    if (leaveTrail && spd > 22f) {
+    if (leaveTrail && spd > 18f) {
       a.trailTimer -= dt
       if (a.trailTimer <= 0f) {
-        a.trailTimer = 0.052f
+        a.trailTimer = 0.068f
         val footX = a.x - cos(a.angle) * a.scale * 0.08f
         val footY = a.y + a.scale * 0.33f
         val h = a.trailHead
@@ -1334,6 +1336,7 @@ internal class IceSkatingRenderer {
         a.trailNx[h] = -sin(a.angle)
         a.trailNy[h] = cos(a.angle)
         a.trailAge[h] = 0f
+        a.trailBreak[h] = false
         a.trailHead = (h + 1) % a.maxTrail
         if (a.trailCount < a.maxTrail) a.trailCount++
       }
@@ -1349,7 +1352,6 @@ internal class IceSkatingRenderer {
   ) {
     val baseDim = minOf(width, height)
 
-    // 1. Bright frosted glacial ice background (cached!)
     if (cachedIceShader == null || cachedW != width || cachedH != height || cachedPalette != palette) {
       cachedW = width
       cachedH = height
@@ -1372,18 +1374,15 @@ internal class IceSkatingRenderer {
             )
           else ->
             intArrayOf(
-              Color.rgb(240, 250, 255),
-              Color.rgb(212, 236, 252),
-              Color.rgb(184, 220, 246),
-              Color.rgb(160, 204, 238),
+              Color.rgb(238, 248, 255),
+              Color.rgb(208, 234, 252),
+              Color.rgb(178, 216, 244),
+              Color.rgb(154, 198, 234),
             )
         }
       cachedIceShader =
         LinearGradient(
-          0f,
-          0f,
-          width * 0.85f,
-          height,
+          0f, 0f, width * 0.85f, height,
           colors,
           floatArrayOf(0f, 0.36f, 0.72f, 1f),
           Shader.TileMode.CLAMP,
@@ -1393,10 +1392,10 @@ internal class IceSkatingRenderer {
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
 
-    // 2. Soft glossy sunlight sheen bands
-    fillPaint.color = Color.argb(42, 255, 255, 255)
+    // Soft sunlight sheen bands
+    fillPaint.color = Color.argb(36, 255, 255, 255)
     for (b in 0..2) {
-      val shift = sin(timeSec * 0.22f + b * 1.4f) * width * 0.03f
+      val shift = sin(timeSec * 0.18f + b * 1.4f) * width * 0.03f
       val bx = width * (0.14f + b * 0.34f) + shift
       path.reset()
       path.moveTo(bx - width * 0.11f, 0f)
@@ -1407,67 +1406,53 @@ internal class IceSkatingRenderer {
       canvas.drawPath(path, fillPaint)
     }
 
-    // 3. Subtle ice crack hairlines
+    // Subtle ice crack hairlines
     for (i in 0 until crackSegCount) {
       val idx = i * 5
       val a = crackSegments[idx + 4]
-      strokePaint.color = Color.argb((a * 110).toInt(), 112, 166, 208)
+      strokePaint.color = Color.argb((a * 96).toInt(), 92, 148, 194)
       strokePaint.strokeWidth = 2.0f
       canvas.drawLine(crackSegments[idx], crackSegments[idx + 1] + 1.2f, crackSegments[idx + 2], crackSegments[idx + 3] + 1.2f, strokePaint)
-      strokePaint.color = Color.argb((a * 205).toInt(), 255, 255, 255)
+      strokePaint.color = Color.argb((a * 190).toInt(), 255, 255, 255)
       strokePaint.strokeWidth = 1.2f
       canvas.drawLine(crackSegments[idx], crackSegments[idx + 1], crackSegments[idx + 2], crackSegments[idx + 3], strokePaint)
     }
 
-    // Subtle painted hockey rink markings fade in/out cleanly with the HOCKEY_MATCH chapter!
     if (rinkLineAlpha > 0.02f) {
       val a = (rinkLineAlpha * 118).toInt()
-      strokePaint.strokeWidth = 2.2f
+      strokePaint.strokeWidth = 2.4f
       strokePaint.color = Color.argb(a, 212, 74, 78)
       canvas.drawLine(width * 0.50f, height * 0.24f, width * 0.50f, height * 0.84f, strokePaint)
       canvas.drawCircle(width * 0.50f, height * 0.54f, baseDim * 0.12f, strokePaint)
-      strokePaint.color = Color.argb(a, 66, 134, 198)
+      strokePaint.color = Color.argb(a, 58, 126, 194)
       canvas.drawLine(width * 0.34f, height * 0.24f, width * 0.34f, height * 0.84f, strokePaint)
       canvas.drawLine(width * 0.66f, height * 0.24f, width * 0.66f, height * 0.84f, strokePaint)
     }
 
-    // 4. Sweeping carved skate-blade trails (actors + user swipe)
+    // Crisp deep-blue recessed skate grooves with raised white frost ridges!
     for (a in actors) {
       drawActorCarveTrail(canvas, a)
     }
     drawUserCarveTrail(canvas)
 
-    // 5. Ground-level active chapter props
     if (chapter == Chapter.ICE_DRILL_FISH && holeOpenProgress > 0.02f) {
       WinterPropsDrawer.drawProgressiveIceHole(
-        canvas = canvas,
-        cx = holeX,
-        cy = holeY,
-        baseDim = baseDim,
-        openProgress = holeOpenProgress,
-        showBucket = showBucket,
-        fishPhase = fishPhase,
-        fishJumpTimer = fishJumpTimer,
-        timeSec = timeSec,
-        fillPaint = fillPaint,
-        strokePaint = strokePaint,
-        rect = tempRect,
+        canvas, holeX, holeY, baseDim, holeOpenProgress, showBucket, fishPhase, fishJumpTimer, timeSec, fillPaint, strokePaint, path, tempRect,
       )
     }
 
-    // 6. Tap frost crystal blooms
     for (i in 0 until maxBlooms) {
       val age = bloomAge[i]
-      if (age >= 0.72f) continue
-      val life = (1f - age / 0.72f).coerceIn(0f, 1f)
+      if (age >= 0.78f) continue
+      val life = (1f - age / 0.78f).coerceIn(0f, 1f)
       val bx = bloomX[i]
       val by = bloomY[i]
       val br = bloomR[i]
-      strokePaint.color = Color.argb((life * 135).toInt(), 102, 168, 218)
-      strokePaint.strokeWidth = 2.2f * life + 0.8f
+      strokePaint.color = Color.argb((life * 145).toInt(), 64, 134, 192)
+      strokePaint.strokeWidth = 2.4f * life + 0.8f
       canvas.drawCircle(bx, by, br, strokePaint)
-      strokePaint.color = Color.argb((life * 215).toInt(), 255, 255, 255)
-      strokePaint.strokeWidth = 1.4f * life + 0.5f
+      strokePaint.color = Color.argb((life * 225).toInt(), 255, 255, 255)
+      strokePaint.strokeWidth = 1.4f * life + 0.6f
       canvas.drawCircle(bx, by, br * 0.82f, strokePaint)
       for (r in 0..5) {
         val a = r * (PI.toFloat() / 3f) + age * 0.4f
@@ -1475,45 +1460,19 @@ internal class IceSkatingRenderer {
       }
     }
 
-    // 7. Standing props (only when physically present in the active chapter!)
     if (chapter == Chapter.BUILD_STOVE && stoveBuildProgress > 0.02f) {
-      WinterPropsDrawer.drawWinterStove(
-        canvas = canvas,
-        cx = stoveX,
-        cy = stoveY,
-        size = baseDim * 0.115f,
-        buildProgress = stoveBuildProgress,
-        fireIntensity = stoveFireIntensity,
-        timeSec = timeSec,
-        fillPaint = fillPaint,
-        strokePaint = strokePaint,
-        path = path,
-        rect = tempRect,
-      )
+      WinterPropsDrawer.drawWinterStove(canvas, stoveX, stoveY, baseDim * 0.118f, stoveBuildProgress, stoveFireIntensity, timeSec, fillPaint, strokePaint, path, tempRect)
     }
-
     if (chapter == Chapter.HOCKEY_MATCH && goalsVisible) {
       val goalW = baseDim * 0.095f
       val goalH = baseDim * 0.135f
       WinterPropsDrawer.drawHockeyGoal(canvas, leftGoalX, leftGoalY, goalW, goalH, true, goalFlashLeft, fillPaint, strokePaint, path)
       WinterPropsDrawer.drawHockeyGoal(canvas, rightGoalX, rightGoalY, goalW, goalH, false, goalFlashRight, fillPaint, strokePaint, path)
     }
-
     if (chapter == Chapter.SNOWMAN_BUILD && snowmanProgress > 0.02f) {
-      WinterPropsDrawer.drawProgressiveSnowman(
-        canvas = canvas,
-        x = snowmanX,
-        y = snowmanY,
-        size = baseDim * 0.068f,
-        progress = snowmanProgress,
-        fillPaint = fillPaint,
-        strokePaint = strokePaint,
-        path = path,
-        rect = tempRect,
-      )
+      WinterPropsDrawer.drawProgressiveSnowman(canvas, snowmanX, snowmanY, baseDim * 0.070f, snowmanProgress, fillPaint, strokePaint, path, tempRect)
     }
 
-    // 8. Depth-sorted miniature characters (far -> near)
     val n = actors.size
     for (i in 0 until n) drawOrder[i] = i
     for (i in 1 until n) {
@@ -1528,24 +1487,23 @@ internal class IceSkatingRenderer {
     }
     for (k in 0 until n) {
       val a = actors[drawOrder[k]]
-      // Fishing rod line rendered cleanly from angler toward the drilled hole
-      if (chapter == Chapter.ICE_DRILL_FISH && a.pose == ActorPose.FISH && holeOpenProgress > 0.8f) {
+      if (chapter == Chapter.ICE_DRILL_FISH && a.pose == Pose.FISH && holeOpenProgress > 0.8f) {
         val facing = if (cos(a.angle) >= 0f) 1f else -1f
         val rodBaseX = a.x + facing * a.scale * 0.28f
-        val rodBaseY = a.y - a.scale * 0.04f
-        val bend = if (fishJumpTimer > 0f) -14f else sin(timeSec * 2.5f + a.slotIndex) * 3f
-        val rodTipX = holeX + sin(timeSec * 2.2f + a.slotIndex) * 5f
+        val rodBaseY = a.y - a.scale * 0.06f
+        val bend = if (fishJumpTimer > 0f) -14f else sin(timeSec * 2.2f + a.slotIndex) * 3f
+        val rodTipX = holeX + sin(timeSec * 1.9f + a.slotIndex) * 5f
         val rodTipY = holeY - a.scale * 0.65f + bend
         strokePaint.color = Color.rgb(112, 74, 46)
-        strokePaint.strokeWidth = 3.0f
+        strokePaint.strokeWidth = 3.2f
         canvas.drawLine(rodBaseX, rodBaseY, rodTipX, rodTipY, strokePaint)
-        strokePaint.color = Color.argb(190, 224, 244, 255)
-        strokePaint.strokeWidth = 1.2f
+        strokePaint.color = Color.argb(200, 224, 244, 255)
+        strokePaint.strokeWidth = 1.4f
         canvas.drawLine(rodTipX, rodTipY, holeX, holeY, strokePaint)
       }
 
       val teamStripe = if (a.slotIndex % 2 == 0) teamRed else teamTeal
-      WinterPropsDrawer.drawWinterActor(
+      BlockCharacterDrawer.drawBlockCharacter(
         canvas = canvas,
         x = a.x,
         y = a.y,
@@ -1556,6 +1514,7 @@ internal class IceSkatingRenderer {
         size = a.scale,
         coatColor = a.coatColor,
         trimColor = a.trimColor,
+        pantsColor = a.pantsColor,
         hatColor = a.hatColor,
         scarfColorA = a.scarfColorA,
         scarfColorB = a.scarfColorB,
@@ -1563,57 +1522,45 @@ internal class IceSkatingRenderer {
         slotIndex = a.slotIndex,
         orbitPhase = a.orbitPhase,
         pose = a.pose,
+        headwear = Headwear.WINTER_BEANIE,
+        footwear = Footwear.ICE_SKATES,
         timeSec = timeSec,
-        teamStripeColor = teamStripe,
+        stripeColor = teamStripe,
         fillPaint = fillPaint,
         strokePaint = strokePaint,
+        path = path,
         rect = tempRect,
       )
 
-      // Actively spinning steel T-handle ice auger right in the driller's hands!
       if (chapter == Chapter.ICE_DRILL_FISH && augerActive && a.slotIndex == 0) {
         WinterPropsDrawer.drawIceAuger(canvas, holeX, holeY, a.scale * 1.15f, augerSpin, fillPaint, strokePaint)
       }
     }
 
-    // 9. Hockey puck drawn crisp & unmistakable on the ice
     if (chapter == Chapter.HOCKEY_MATCH && goalsVisible && goalPauseTimer <= 0f) {
-      fillPaint.color = Color.argb(90, 48, 86, 124)
-      tempRect.set(puckX - 7.5f, puckY - 2f, puckX + 8.5f, puckY + 6.5f)
+      fillPaint.color = Color.argb(95, 42, 78, 118)
+      tempRect.set(puckX - 8f, puckY - 2f, puckX + 9f, puckY + 7f)
       canvas.drawOval(tempRect, fillPaint)
-      fillPaint.color = Color.rgb(28, 34, 42)
-      tempRect.set(puckX - 7f, puckY - 4f, puckX + 7f, puckY + 3.5f)
+      fillPaint.color = Color.rgb(26, 32, 42)
+      tempRect.set(puckX - 7.5f, puckY - 4.2f, puckX + 7.5f, puckY + 3.8f)
       canvas.drawOval(tempRect, fillPaint)
-      strokePaint.color = Color.argb(145, 190, 214, 232)
-      strokePaint.strokeWidth = 1.0f
+      strokePaint.color = Color.argb(155, 194, 218, 236)
+      strokePaint.strokeWidth = 1.1f
       canvas.drawOval(tempRect, strokePaint)
     }
 
-    // 10. Soaring kites & strings above actors during KITE_FLYING!
     if (chapter == Chapter.KITE_FLYING && kiteAltitude > 0.02f) {
-      val flyers = minOf(4, actors.size)
+      val flyers = activeFlyerCount(width)
       for (i in 0 until flyers) {
         val a = actors[i]
         val facing = if (cos(a.angle) >= 0f) 1f else -1f
         WinterPropsDrawer.drawKiteAndString(
-          canvas = canvas,
-          handX = a.x + facing * a.scale * 0.34f,
-          handY = a.y - a.scale * 0.24f,
-          kiteX = a.kiteX,
-          kiteY = a.kiteY,
-          kiteSize = baseDim * 0.044f,
-          colorA = a.kiteColorA,
-          colorB = a.kiteColorB,
-          timeSec = timeSec,
-          phase = i * 1.4f,
-          fillPaint = fillPaint,
-          strokePaint = strokePaint,
-          path = path,
+          canvas, a.x + facing * a.scale * 0.34f, a.y - a.scale * 0.24f,
+          a.kiteX, a.kiteY, baseDim * 0.048f, a.kiteColorA, a.kiteColorB, timeSec, i * 1.7f, fillPaint, strokePaint, path,
         )
       }
     }
 
-    // 11. Particles (snow puffs, embers, chimney smoke, confetti, clay dust)
     for (i in 0 until maxParticles) {
       val age = pAge[i]
       val maxA = pMaxAge[i]
@@ -1632,12 +1579,11 @@ internal class IceSkatingRenderer {
       canvas.drawCircle(pX[i], pY[i], rad, fillPaint)
     }
 
-    // 12. Corner frost-fern crystals framing the frosted screen
     for (i in 0 until frostSegCount) {
       val idx = i * 6
       val a = frostSegments[idx + 5]
       val w = frostSegments[idx + 4]
-      strokePaint.color = Color.argb((a * 160).toInt(), 92, 152, 204)
+      strokePaint.color = Color.argb((a * 160).toInt(), 86, 146, 198)
       strokePaint.strokeWidth = w + 0.9f
       canvas.drawLine(frostSegments[idx], frostSegments[idx + 1] + 0.9f, frostSegments[idx + 2], frostSegments[idx + 3] + 0.9f, strokePaint)
       strokePaint.color = Color.argb((a * 235).toInt(), 250, 254, 255)
@@ -1645,7 +1591,6 @@ internal class IceSkatingRenderer {
       canvas.drawLine(frostSegments[idx], frostSegments[idx + 1], frostSegments[idx + 2], frostSegments[idx + 3], strokePaint)
     }
 
-    // 13. Floating snowflakes & icy sparkles
     for (i in 0 until snowCount) {
       if (snowIsRing[i]) {
         strokePaint.color = Color.argb(snowAlpha[i].toInt(), 150, 202, 238)
@@ -1660,13 +1605,15 @@ internal class IceSkatingRenderer {
     }
   }
 
+  /** Deep glacial-blue recessed skate grooves flanked by crisp white frost snow ridges (lasts 11.5s!). */
   private fun drawActorCarveTrail(canvas: Canvas, a: Actor) {
     if (a.trailCount < 2) return
-    val maxLife = 3.0f
-    val bladeSep = a.scale * 0.14f
+    val maxLife = 11.5f
+    val bladeSep = a.scale * 0.145f
     for (t in 0 until a.trailCount - 1) {
       val i0 = (a.trailHead - 1 - t + a.maxTrail) % a.maxTrail
       val i1 = (a.trailHead - 2 - t + a.maxTrail) % a.maxTrail
+      if (a.trailBreak[i0] || a.trailBreak[i1]) continue
       val age = a.trailAge[i0]
       if (age >= maxLife) break
       val life = (1f - age / maxLife).coerceIn(0f, 1f)
@@ -1674,26 +1621,31 @@ internal class IceSkatingRenderer {
       val y0 = a.trailY[i0]
       val x1 = a.trailX[i1]
       val y1 = a.trailY[i1]
-      if ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) > 120f * 120f) continue
+      if ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) > 130f * 130f) continue
       val ox0 = a.trailNx[i0] * bladeSep
       val oy0 = a.trailNy[i0] * bladeSep
       val ox1 = a.trailNx[i1] * bladeSep
       val oy1 = a.trailNy[i1] * bladeSep
-      strokePaint.strokeWidth = 2.0f * (0.4f + life * 0.6f)
-      strokePaint.color = Color.argb((life * 92).toInt(), 108, 162, 206)
-      canvas.drawLine(x0 + ox0, y0 + oy0 + 1f, x1 + ox1, y1 + oy1 + 1f, strokePaint)
-      canvas.drawLine(x0 - ox0, y0 - oy0 + 1f, x1 - ox1, y1 - oy1 + 1f, strokePaint)
-      strokePaint.strokeWidth = 1.4f * (0.4f + life * 0.6f)
-      strokePaint.color = Color.argb((life * 222).toInt(), 255, 255, 255)
-      canvas.drawLine(x0 + ox0, y0 + oy0, x1 + ox1, y1 + oy1, strokePaint)
-      canvas.drawLine(x0 - ox0, y0 - oy0, x1 - ox1, y1 - oy1, strokePaint)
+
+      // Outer white raised snow ridge along both skate blades
+      strokePaint.strokeWidth = 4.4f * (0.45f + life * 0.55f)
+      strokePaint.color = Color.argb((life * 205).toInt(), 255, 255, 255)
+      canvas.drawLine(x0 + ox0, y0 + oy0 - 1.1f, x1 + ox1, y1 + oy1 - 1.1f, strokePaint)
+      canvas.drawLine(x0 - ox0, y0 - oy0 - 1.1f, x1 - ox1, y1 - oy1 - 1.1f, strokePaint)
+
+      // Inner deep glacial-blue carved ice groove
+      strokePaint.strokeWidth = 2.4f * (0.45f + life * 0.55f)
+      strokePaint.color = Color.argb((life * 195).toInt(), 42, 108, 168)
+      canvas.drawLine(x0 + ox0, y0 + oy0 + 0.5f, x1 + ox1, y1 + oy1 + 0.5f, strokePaint)
+      canvas.drawLine(x0 - ox0, y0 - oy0 + 0.5f, x1 - ox1, y1 - oy1 + 0.5f, strokePaint)
     }
   }
 
+  /** Bold deep-blue recessed swipe tracks flanked by bright white frost ridges (lasts 13s!). */
   private fun drawUserCarveTrail(canvas: Canvas) {
     if (uTrailCount < 2) return
-    val maxLife = 3.8f
-    val sep = 4.2f
+    val maxLife = 13.0f
+    val sep = 4.8f
     for (t in 0 until uTrailCount - 1) {
       val i0 = (uTrailHead - 1 - t + maxUserTrail) % maxUserTrail
       val i1 = (uTrailHead - 2 - t + maxUserTrail) % maxUserTrail
@@ -1709,14 +1661,16 @@ internal class IceSkatingRenderer {
       val oy0 = uTrailNy[i0] * sep
       val ox1 = uTrailNx[i1] * sep
       val oy1 = uTrailNy[i1] * sep
-      strokePaint.strokeWidth = 2.6f * (0.35f + life * 0.65f)
-      strokePaint.color = Color.argb((life * 115).toInt(), 92, 158, 208)
-      canvas.drawLine(x0 + ox0, y0 + oy0 + 1.2f, x1 + ox1, y1 + oy1 + 1.2f, strokePaint)
-      canvas.drawLine(x0 - ox0, y0 - oy0 + 1.2f, x1 - ox1, y1 - oy1 + 1.2f, strokePaint)
-      strokePaint.strokeWidth = 1.8f * (0.35f + life * 0.65f)
-      strokePaint.color = Color.argb((life * 240).toInt(), 255, 255, 255)
-      canvas.drawLine(x0 + ox0, y0 + oy0, x1 + ox1, y1 + oy1, strokePaint)
-      canvas.drawLine(x0 - ox0, y0 - oy0, x1 - ox1, y1 - oy1, strokePaint)
+
+      strokePaint.strokeWidth = 5.4f * (0.45f + life * 0.55f)
+      strokePaint.color = Color.argb((life * 225).toInt(), 255, 255, 255)
+      canvas.drawLine(x0 + ox0, y0 + oy0 - 1.2f, x1 + ox1, y1 + oy1 - 1.2f, strokePaint)
+      canvas.drawLine(x0 - ox0, y0 - oy0 - 1.2f, x1 - ox1, y1 - oy1 - 1.2f, strokePaint)
+
+      strokePaint.strokeWidth = 2.9f * (0.45f + life * 0.55f)
+      strokePaint.color = Color.argb((life * 218).toInt(), 32, 98, 158)
+      canvas.drawLine(x0 + ox0, y0 + oy0 + 0.6f, x1 + ox1, y1 + oy1 + 0.6f, strokePaint)
+      canvas.drawLine(x0 - ox0, y0 - oy0 + 0.6f, x1 - ox1, y1 - oy1 + 0.6f, strokePaint)
     }
   }
 }
