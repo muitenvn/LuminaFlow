@@ -73,11 +73,11 @@ internal object BlockCharacterDrawer {
     fillPaint: Paint,
     strokePaint: Paint,
     path: Path,
-    outlineAlpha: Int = 92,
-    outlineWidth: Float = 1.2f,
+    outlineAlpha: Int = 46,
+    outlineWidth: Float = 0.85f,
   ) {
-    val topColor = tintColor(frontColor, 1.24f)
-    val sideColor = shadeColor(frontColor, 0.72f)
+    val topColor = tintColor(frontColor, 1.22f)
+    val sideColor = shadeColor(frontColor, 0.76f)
 
     // Top angled face
     path.reset()
@@ -89,7 +89,7 @@ internal object BlockCharacterDrawer {
     fillPaint.color = topColor
     canvas.drawPath(path, fillPaint)
     if (outlineAlpha > 0) {
-      strokePaint.color = Color.argb(outlineAlpha, 28, 38, 52)
+      strokePaint.color = Color.argb(outlineAlpha, 34, 48, 66)
       strokePaint.strokeWidth = outlineWidth
       canvas.drawPath(path, strokePaint)
     }
@@ -111,7 +111,7 @@ internal object BlockCharacterDrawer {
     fillPaint.color = sideColor
     canvas.drawPath(path, fillPaint)
     if (outlineAlpha > 0) {
-      strokePaint.color = Color.argb(outlineAlpha, 28, 38, 52)
+      strokePaint.color = Color.argb(outlineAlpha, 34, 48, 66)
       strokePaint.strokeWidth = outlineWidth
       canvas.drawPath(path, strokePaint)
     }
@@ -120,13 +120,13 @@ internal object BlockCharacterDrawer {
     fillPaint.color = frontColor
     canvas.drawRect(left, top, right, bottom, fillPaint)
 
-    // Crisp top-edge specular bevel highlight
-    strokePaint.color = Color.argb(72, 255, 255, 255)
-    strokePaint.strokeWidth = outlineWidth.coerceAtLeast(1.0f)
-    canvas.drawLine(left + 1f, top + 1f, right - 1f, top + 1f, strokePaint)
+    // Crisp subtle top-edge specular bevel highlight
+    strokePaint.color = Color.argb(82, 255, 255, 255)
+    strokePaint.strokeWidth = outlineWidth.coerceAtLeast(0.8f)
+    canvas.drawLine(left + 0.8f, top + 0.8f, right - 0.8f, top + 0.8f, strokePaint)
 
     if (outlineAlpha > 0) {
-      strokePaint.color = Color.argb(outlineAlpha, 28, 38, 52)
+      strokePaint.color = Color.argb(outlineAlpha, 34, 48, 66)
       strokePaint.strokeWidth = outlineWidth
       canvas.drawRect(left, top, right, bottom, strokePaint)
     }
@@ -188,24 +188,28 @@ internal object BlockCharacterDrawer {
       canvas.restore()
     }
 
-    // Flowing blocky scarf ribbon behind neck
+    // Smooth curved two-tone flowing scarf ribbon behind neck
     if (showScarf && !inWater) {
-      val neckX = x - cos(angle) * size * 0.06f
-      val neckY = y - size * 0.24f + bob
-      val baseBack = angle + PI.toFloat()
-      var px = neckX
-      var py = neckY
-      for (i in 0..3) {
-        val wave = sin(timeSec * 7.5f + orbitPhase * 2f - i * 0.85f) * (0.24f + i * 0.08f)
-        val segA = baseBack + wave
-        val nx = px + cos(segA) * size * 0.13f
-        val ny = py + sin(segA) * size * 0.13f - size * 0.015f
-        strokePaint.color = if (i % 2 == 0) scarfColorA else scarfColorB
-        strokePaint.strokeWidth = size * (0.12f - i * 0.014f)
-        canvas.drawLine(px, py, nx, ny, strokePaint)
-        px = nx
-        py = ny
-      }
+      val backDir = -facing
+      val nx0 = x + backDir * size * 0.14f
+      val ny0 = y - size * 0.22f + bob
+      val flutter = sin(timeSec * 5.2f + orbitPhase * 1.6f) * size * 0.085f
+      val tailLen = size * (if (moving) 0.44f else 0.28f)
+      val tipX = nx0 + backDir * tailLen
+      val tipY = ny0 + size * 0.09f + flutter
+
+      path.reset()
+      path.moveTo(nx0, ny0 - size * 0.055f)
+      path.quadTo(nx0 + backDir * tailLen * 0.5f, ny0 - size * 0.04f - flutter * 0.45f, tipX, tipY - size * 0.025f)
+      path.lineTo(tipX, tipY + size * 0.045f)
+      path.quadTo(nx0 + backDir * tailLen * 0.5f, ny0 + size * 0.07f - flutter * 0.45f, nx0, ny0 + size * 0.055f)
+      path.close()
+      fillPaint.color = scarfColorA
+      canvas.drawPath(path, fillPaint)
+
+      // Contrasting scarf tip stripe
+      fillPaint.color = scarfColorB
+      canvas.drawCircle(tipX - backDir * size * 0.05f, tipY + size * 0.01f, size * 0.04f, fillPaint)
     }
 
     canvas.save()
@@ -240,12 +244,12 @@ internal object BlockCharacterDrawer {
       // Back leg
       drawIsoBox(
         canvas, -size * 0.16f - stride, legTop, -size * 0.16f + legW - stride, legBot,
-        depthX * 0.65f, depthY * 0.65f, shadeColor(pantsColor, 0.9f), fillPaint, strokePaint, path, 80, 1.0f,
+        depthX * 0.65f, depthY * 0.65f, shadeColor(pantsColor, 0.9f), fillPaint, strokePaint, path, 40, 0.75f,
       )
       // Front leg
       drawIsoBox(
         canvas, size * 0.04f + stride, legTop, size * 0.04f + legW + stride, legBot,
-        depthX * 0.65f, depthY * 0.65f, pantsColor, fillPaint, strokePaint, path, 80, 1.0f,
+        depthX * 0.65f, depthY * 0.65f, pantsColor, fillPaint, strokePaint, path, 40, 0.75f,
       )
       // Boots / sandals / ice skate blades
       when (footwear) {
@@ -253,25 +257,25 @@ internal object BlockCharacterDrawer {
           // Dark boot blocks + crisp metallic silver-blue blades
           drawIsoBox(
             canvas, -size * 0.19f - stride, size * 0.22f, -size * 0.01f - stride, size * 0.30f,
-            depthX * 0.55f, depthY * 0.5f, Color.rgb(48, 56, 68), fillPaint, strokePaint, path, 95, 1.0f,
+            depthX * 0.55f, depthY * 0.5f, Color.rgb(48, 56, 68), fillPaint, strokePaint, path, 48, 0.75f,
           )
           drawIsoBox(
             canvas, size * 0.02f + stride, size * 0.22f, size * 0.20f + stride, size * 0.30f,
-            depthX * 0.55f, depthY * 0.5f, Color.rgb(48, 56, 68), fillPaint, strokePaint, path, 95, 1.0f,
+            depthX * 0.55f, depthY * 0.5f, Color.rgb(48, 56, 68), fillPaint, strokePaint, path, 48, 0.75f,
           )
-          strokePaint.color = Color.rgb(218, 238, 252)
-          strokePaint.strokeWidth = 2.4f
-          canvas.drawLine(-size * 0.22f - stride, size * 0.33f, size * 0.03f - stride, size * 0.33f, strokePaint)
-          canvas.drawLine(0f + stride, size * 0.33f, size * 0.25f + stride, size * 0.33f, strokePaint)
+          strokePaint.color = Color.rgb(228, 244, 255)
+          strokePaint.strokeWidth = 2.0f
+          canvas.drawLine(-size * 0.21f - stride, size * 0.32f, size * 0.02f - stride, size * 0.32f, strokePaint)
+          canvas.drawLine(0f + stride, size * 0.32f, size * 0.24f + stride, size * 0.32f, strokePaint)
         }
         Footwear.BOOTS -> {
           drawIsoBox(
             canvas, -size * 0.19f - stride, size * 0.23f, -size * 0.01f - stride, size * 0.31f,
-            depthX * 0.55f, depthY * 0.5f, Color.rgb(58, 46, 42), fillPaint, strokePaint, path, 90, 1.0f,
+            depthX * 0.55f, depthY * 0.5f, Color.rgb(58, 46, 42), fillPaint, strokePaint, path, 46, 0.75f,
           )
           drawIsoBox(
             canvas, size * 0.02f + stride, size * 0.23f, size * 0.20f + stride, size * 0.31f,
-            depthX * 0.55f, depthY * 0.5f, Color.rgb(58, 46, 42), fillPaint, strokePaint, path, 90, 1.0f,
+            depthX * 0.55f, depthY * 0.5f, Color.rgb(58, 46, 42), fillPaint, strokePaint, path, 46, 0.75f,
           )
         }
         Footwear.SANDALS -> {
@@ -288,7 +292,7 @@ internal object BlockCharacterDrawer {
     val torsoHalfW = size * 0.22f
     drawIsoBox(
       canvas, -torsoHalfW, torsoTop, torsoHalfW, torsoBot,
-      depthX, depthY, coatColor, fillPaint, strokePaint, path, 108, 1.3f,
+      depthX, depthY, coatColor, fillPaint, strokePaint, path, 52, 0.85f,
     )
 
     // Chest detailing: zipper, trim belt, or jersey stripe
@@ -304,7 +308,7 @@ internal object BlockCharacterDrawer {
     if (showScarf && !inWater) {
       drawIsoBox(
         canvas, -torsoHalfW * 1.04f, torsoTop - size * 0.06f, torsoHalfW * 1.04f, torsoTop + size * 0.04f,
-        depthX * 0.9f, depthY * 0.7f, scarfColorA, fillPaint, strokePaint, path, 85, 1.0f,
+        depthX * 0.9f, depthY * 0.7f, scarfColorA, fillPaint, strokePaint, path, 42, 0.75f,
       )
     }
 
@@ -328,7 +332,7 @@ internal object BlockCharacterDrawer {
     val headTop = headBot - size * 0.36f
     drawIsoBox(
       canvas, -headHalf, headTop, headHalf, headBot,
-      depthX * 0.96f, depthY * 0.96f, Color.rgb(246, 212, 184), fillPaint, strokePaint, path, 108, 1.25f,
+      depthX * 0.96f, depthY * 0.96f, Color.rgb(248, 216, 188), fillPaint, strokePaint, path, 50, 0.85f,
     )
 
     // Side & top blocky hair
@@ -410,18 +414,18 @@ internal object BlockCharacterDrawer {
         // Main ribbed knit dome block
         drawIsoBox(
           canvas, -headHalf * 1.06f, headTop - headHalf * 0.62f, headHalf * 1.06f, headTop + headHalf * 0.14f,
-          depthX * 0.96f, depthY * 0.9f, hatColor, fillPaint, strokePaint, path, 95, 1.15f,
+          depthX * 0.96f, depthY * 0.9f, hatColor, fillPaint, strokePaint, path, 48, 0.8f,
         )
         // Turned cuff band
         drawIsoBox(
           canvas, -headHalf * 1.10f, headTop - rimH * 0.52f, headHalf * 1.10f, headTop + rimH * 0.52f,
-          depthX * 0.96f, depthY * 0.65f, shadeColor(hatColor, 0.78f), fillPaint, strokePaint, path, 95, 1.0f,
+          depthX * 0.96f, depthY * 0.65f, shadeColor(hatColor, 0.78f), fillPaint, strokePaint, path, 44, 0.75f,
         )
         // Crisp blocky white pom-pom cube on top
         val pom = headHalf * 0.28f
         drawIsoBox(
           canvas, -pom + depthX * 0.4f, headTop - headHalf * 1.04f, pom + depthX * 0.4f, headTop - headHalf * 0.56f,
-          depthX * 0.45f, depthY * 0.45f, Color.rgb(246, 251, 255), fillPaint, strokePaint, path, 80, 0.9f,
+          depthX * 0.45f, depthY * 0.45f, Color.rgb(246, 251, 255), fillPaint, strokePaint, path, 36, 0.7f,
         )
       }
       Headwear.TET_KHAN_XEP -> {
@@ -537,7 +541,7 @@ internal object BlockCharacterDrawer {
     val h = size * 0.20f
     drawIsoBox(
       canvas, armX - w * 0.5f, armY, armX + w * 0.5f, armY + h,
-      depthX, depthY, coatColor, fillPaint, strokePaint, path, 92, 1.0f,
+      depthX, depthY, coatColor, fillPaint, strokePaint, path, 44, 0.75f,
     )
     // Mitten / hand cube at wrist
     fillPaint.color = trimColor
@@ -561,9 +565,14 @@ internal object BlockCharacterDrawer {
   ) {
     when (pose) {
       Pose.CARRY_BRICK -> {
+        // Neat compact stack of 2 cozy clay bricks tucked in front of chest
         drawIsoBox(
-          canvas, size * 0.20f, -size * 0.18f, size * 0.56f, 0f,
-          depthX, depthY, Color.rgb(186, 102, 74), fillPaint, strokePaint, path, 105, 1.1f,
+          canvas, size * 0.16f, -size * 0.08f, size * 0.44f, size * 0.03f,
+          depthX * 0.55f, depthY * 0.5f, Color.rgb(198, 108, 76), fillPaint, strokePaint, path, 54, 0.75f,
+        )
+        drawIsoBox(
+          canvas, size * 0.18f, -size * 0.19f, size * 0.42f, -size * 0.08f,
+          depthX * 0.55f, depthY * 0.5f, Color.rgb(214, 126, 90), fillPaint, strokePaint, path, 54, 0.75f,
         )
       }
       Pose.PAT_BUILD -> {

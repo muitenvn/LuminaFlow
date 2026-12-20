@@ -292,6 +292,7 @@ fun SceneSelectionCard(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
           )
           if (selected) {
             Surface(
@@ -302,6 +303,8 @@ fun SceneSelectionCard(
                 text = activeLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
               )
             }

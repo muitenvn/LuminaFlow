@@ -221,10 +221,10 @@ fun InteractiveCanvasStage(
     }
   }
 
-  // Automatically pause inline preview after 10s of inactivity to save battery and prevent lag
+  // Automatically pause inline preview after 18s of inactivity to save battery and prevent lag
   LaunchedEffect(config, interactionTick, isActive, isAutoPaused, isResumed) {
     if (isActive && isResumed && !isAutoPaused) {
-      delay(10_000L)
+      delay(18_000L)
       isAutoPaused = true
     }
   }

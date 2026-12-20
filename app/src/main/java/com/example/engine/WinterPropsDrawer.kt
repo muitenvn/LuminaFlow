@@ -15,7 +15,7 @@ import kotlin.math.sin
  */
 internal object WinterPropsDrawer {
 
-  /** Cozy dome brick/clay winter stove built progressively from 0f..1f. */
+  /** Cozy rounded brick dome winter hearth stove built progressively from 0f..1f. */
   fun drawWinterStove(
     canvas: Canvas,
     cx: Float,
@@ -32,106 +32,208 @@ internal object WinterPropsDrawer {
     if (buildProgress <= 0.02f) return
     val p = buildProgress.coerceIn(0f, 1f)
     val lit = fireIntensity.coerceIn(0f, 1f)
-    val dx = -size * 0.16f
-    val dy = size * 0.11f
 
-    // Warm golden ambient glow on ice once lit
+    // Warm golden ambient glow pool on the ice once lit
     if (lit > 0.02f) {
-      val pulse = 1f + sin(timeSec * 8f) * 0.06f + cos(timeSec * 12f) * 0.04f
-      fillPaint.color = Color.argb((42 * lit).toInt(), 255, 168, 72)
-      rect.set(cx - size * 2.15f * pulse, cy - size * 1.15f, cx + size * 2.15f * pulse, cy + size * 1.25f)
+      val pulse = 1f + sin(timeSec * 6.5f) * 0.06f + cos(timeSec * 10.5f) * 0.04f
+      fillPaint.color = Color.argb((46 * lit).toInt(), 255, 168, 72)
+      rect.set(cx - size * 2.45f * pulse, cy - size * 1.1f, cx + size * 2.45f * pulse, cy + size * 1.35f)
       canvas.drawOval(rect, fillPaint)
-      fillPaint.color = Color.argb((58 * lit).toInt(), 255, 202, 108)
-      rect.set(cx - size * 1.2f * pulse, cy - size * 0.6f, cx + size * 1.2f * pulse, cy + size * 0.85f)
+      fillPaint.color = Color.argb((74 * lit).toInt(), 255, 206, 106)
+      rect.set(cx - size * 1.45f * pulse, cy - size * 0.62f, cx + size * 1.45f * pulse, cy + size * 0.88f)
       canvas.drawOval(rect, fillPaint)
     }
 
-    // Ground contact shadow
-    fillPaint.color = Color.argb((74 * p).toInt(), 54, 98, 138)
-    rect.set(cx - size * 0.98f, cy - size * 0.14f, cx + size * 1.05f, cy + size * 0.42f)
+    // Soft contact shadow on the ice
+    fillPaint.color = Color.argb((64 * p).toInt(), 42, 86, 128)
+    rect.set(cx - size * 1.05f, cy - size * 0.16f, cx + size * 1.18f, cy + size * 0.44f)
     canvas.drawOval(rect, fillPaint)
 
-    // Stage 1 (0..0.30): 3D stone hearth slab block
-    val baseP = (p / 0.30f).coerceIn(0f, 1f)
-    val bw = size * (0.48f + baseP * 0.44f)
-    val bh = size * 0.24f
-    BlockCharacterDrawer.drawIsoBox(
-      canvas, cx - bw, cy - bh * 0.18f, cx + bw, cy + bh * 0.92f,
-      dx, dy, Color.rgb(126, 138, 154), fillPaint, strokePaint, path, 110, 1.3f,
-    )
-    if (p < 0.24f) return
+    // Stage 1 (0..0.32): Rounded cobblestone hearth ring (looks like real stones being placed!)
+    val stoneP = (p / 0.32f).coerceIn(0f, 1f)
+    val stones = 8
+    val placed = (stoneP * stones).toInt().coerceAtLeast(1)
+    for (i in 0 until placed) {
+      val ang = (i.toFloat() / stones) * (2f * PI.toFloat())
+      val sx = cx + cos(ang) * size * 0.82f
+      val sy = cy + size * 0.06f + sin(ang) * size * 0.24f
+      fillPaint.color = if (i % 2 == 0) Color.rgb(138, 150, 166) else Color.rgb(116, 128, 144)
+      rect.set(sx - size * 0.20f, sy - size * 0.10f, sx + size * 0.20f, sy + size * 0.12f)
+      canvas.drawOval(rect, fillPaint)
+    }
+    if (stoneP > 0.35f) {
+      fillPaint.color = Color.rgb(104, 114, 128)
+      rect.set(cx - size * 0.88f, cy - size * 0.18f, cx + size * 0.88f, cy + size * 0.24f)
+      canvas.drawOval(rect, fillPaint)
+      fillPaint.color = Color.rgb(154, 166, 180)
+      rect.set(cx - size * 0.80f, cy - size * 0.22f, cx + size * 0.80f, cy + size * 0.12f)
+      canvas.drawOval(rect, fillPaint)
+    }
+    if (p < 0.26f) return
 
-    // Stage 2 (0.24..0.72): Stepped 3D terracotta brick courses forming a blocky dome stove
-    val domeP = ((p - 0.24f) / 0.48f).coerceIn(0f, 1f)
-    val courses = 4
-    val courseH = size * 0.24f
-    for (c in 0 until courses) {
-      val cp = ((domeP * courses) - c).coerceIn(0f, 1f)
-      if (cp <= 0.02f) continue
-      val halfW = size * (0.76f - c * 0.11f)
-      val bot = cy - size * 0.04f - c * courseH
-      val top = bot - courseH * cp
-      val brickColor = if (c % 2 == 0) Color.rgb(186, 102, 74) else Color.rgb(172, 92, 66)
-      BlockCharacterDrawer.drawIsoBox(
-        canvas, cx - halfW, top, cx + halfW, bot,
-        dx * (1f - c * 0.06f), dy * 0.85f, brickColor, fillPaint, strokePaint, path, 108, 1.25f,
-      )
-      // Vertical mortar seams
-      if (cp > 0.5f) {
-        strokePaint.color = Color.argb(115, 96, 44, 30)
-        strokePaint.strokeWidth = 1.2f
-        val cols = 3 - (c / 2)
-        for (m in 1..cols) {
-          val mx = cx - halfW + (halfW * 2f) * (m.toFloat() / (cols + 1))
-          canvas.drawLine(mx, top + 1f, mx, bot - 1f, strokePaint)
-        }
-      }
+    // Stage 2 (0.26..0.78): Smooth cozy curved terracotta brick dome rising from the stone base
+    val domeP = ((p - 0.26f) / 0.52f).coerceIn(0f, 1f)
+    val domeW = size * 0.78f
+    val domeH = size * 0.96f
+    val baseY = cy + size * 0.02f
+    val clipTop = baseY - domeH * domeP
+
+    canvas.save()
+    canvas.clipRect(cx - domeW * 1.15f, clipTop, cx + domeW * 1.15f, baseY + size * 0.10f)
+
+    // Main curved terracotta dome body
+    path.reset()
+    path.moveTo(cx - domeW, baseY)
+    path.cubicTo(
+      cx - domeW * 1.02f, baseY - domeH * 0.68f,
+      cx - domeW * 0.56f, baseY - domeH,
+      cx, baseY - domeH,
+    )
+    path.cubicTo(
+      cx + domeW * 0.56f, baseY - domeH,
+      cx + domeW * 1.02f, baseY - domeH * 0.68f,
+      cx + domeW, baseY,
+    )
+    path.close()
+    fillPaint.color = Color.rgb(194, 102, 72)
+    canvas.drawPath(path, fillPaint)
+
+    // Warm shaded right crescent for crisp 3D dome volume
+    path.reset()
+    path.moveTo(cx + domeW * 0.18f, baseY - domeH * 0.98f)
+    path.cubicTo(
+      cx + domeW * 0.68f, baseY - domeH * 0.90f,
+      cx + domeW * 1.02f, baseY - domeH * 0.56f,
+      cx + domeW, baseY,
+    )
+    path.lineTo(cx + domeW * 0.26f, baseY)
+    path.cubicTo(
+      cx + domeW * 0.42f, baseY - domeH * 0.42f,
+      cx + domeW * 0.36f, baseY - domeH * 0.78f,
+      cx + domeW * 0.18f, baseY - domeH * 0.98f,
+    )
+    path.close()
+    fillPaint.color = Color.argb(85, 118, 48, 30)
+    canvas.drawPath(path, fillPaint)
+
+    // Soft warm top-left highlight curve
+    strokePaint.color = Color.argb(72, 255, 224, 198)
+    strokePaint.strokeWidth = 3.2f
+    path.reset()
+    path.moveTo(cx - domeW * 0.66f, baseY - domeH * 0.34f)
+    path.quadTo(cx - domeW * 0.54f, baseY - domeH * 0.80f, cx - domeW * 0.08f, baseY - domeH * 0.88f)
+    canvas.drawPath(path, strokePaint)
+
+    // Subtle staggered horizontal brick seams
+    strokePaint.color = Color.argb(72, 112, 48, 32)
+    strokePaint.strokeWidth = 1.2f
+    for (row in 1..4) {
+      val ry = baseY - domeH * (row * 0.19f)
+      val rw = domeW * (0.98f - row * 0.12f)
+      canvas.drawLine(cx - rw, ry, cx + rw, ry, strokePaint)
     }
 
-    // Arched firebox door on the front lower tiers
-    if (domeP > 0.34f) {
-      val archW = size * 0.30f
-      val archH = size * 0.44f * ((domeP - 0.34f) / 0.66f).coerceIn(0f, 1f)
-      fillPaint.color = Color.rgb(42, 26, 24)
-      rect.set(cx - archW, cy - archH * 1.05f, cx + archW, cy + size * 0.02f)
+    // Crisp rim outline around dome
+    strokePaint.color = Color.argb(82, 92, 40, 26)
+    strokePaint.strokeWidth = 1.4f
+    path.reset()
+    path.moveTo(cx - domeW, baseY)
+    path.cubicTo(
+      cx - domeW * 1.02f, baseY - domeH * 0.68f,
+      cx - domeW * 0.56f, baseY - domeH,
+      cx, baseY - domeH,
+    )
+    path.cubicTo(
+      cx + domeW * 0.56f, baseY - domeH,
+      cx + domeW * 1.02f, baseY - domeH * 0.68f,
+      cx + domeW, baseY,
+    )
+    canvas.drawPath(path, strokePaint)
+
+    canvas.restore()
+
+    // Cozy rounded stone arch firebox with glowing logs & flickering layered flames!
+    if (domeP > 0.30f) {
+      val archW = size * 0.38f
+      val archH = size * 0.50f * ((domeP - 0.30f) / 0.70f).coerceIn(0f, 1f)
+
+      // Thick stone brick frame collar around opening
+      fillPaint.color = Color.rgb(148, 80, 56)
+      rect.set(cx - archW * 1.24f, baseY - archH * 1.22f, cx + archW * 1.24f, baseY + size * 0.04f)
       canvas.drawArc(rect, 180f, 180f, true, fillPaint)
-      canvas.drawRect(cx - archW, cy - archH * 0.35f, cx + archW, cy - size * 0.02f, fillPaint)
+      canvas.drawRect(cx - archW * 1.24f, baseY - archH * 0.42f, cx + archW * 1.24f, baseY + size * 0.02f, fillPaint)
+
+      // Deep dark cavity inside firebox
+      fillPaint.color = Color.rgb(44, 24, 20)
+      rect.set(cx - archW, baseY - archH, cx + archW, baseY + size * 0.04f)
+      canvas.drawArc(rect, 180f, 180f, true, fillPaint)
+      canvas.drawRect(cx - archW, baseY - archH * 0.38f, cx + archW, baseY + size * 0.02f, fillPaint)
+
+      // Small crossed firewood logs resting inside
+      strokePaint.color = Color.rgb(102, 58, 36)
+      strokePaint.strokeWidth = 3.2f
+      canvas.drawLine(cx - archW * 0.58f, baseY - size * 0.03f, cx + archW * 0.52f, baseY - size * 0.14f, strokePaint)
+      canvas.drawLine(cx + archW * 0.55f, baseY - size * 0.03f, cx - archW * 0.48f, baseY - size * 0.12f, strokePaint)
 
       if (lit > 0.04f) {
-        val flicker = sin(timeSec * 12f) * 0.08f
-        fillPaint.color = Color.argb((235 * lit).toInt(), 248, 122, 42)
-        rect.set(cx - archW * 0.78f, cy - archH * (0.62f + flicker), cx + archW * 0.78f, cy + size * 0.02f)
-        canvas.drawArc(rect, 180f, 180f, true, fillPaint)
-        fillPaint.color = Color.argb((248 * lit).toInt(), 255, 224, 96)
-        rect.set(cx - archW * 0.48f, cy - archH * (0.42f - flicker * 0.6f), cx + archW * 0.48f, cy + size * 0.02f)
-        canvas.drawArc(rect, 180f, 180f, true, fillPaint)
+        val f1 = sin(timeSec * 11f) * 0.09f
+        val f2 = cos(timeSec * 15f) * 0.07f
+        // Warm outer orange flame tongue
+        fillPaint.color = Color.argb((240 * lit).toInt(), 252, 118, 38)
+        path.reset()
+        path.moveTo(cx - archW * 0.68f, baseY)
+        path.quadTo(cx - archW * 0.35f, baseY - archH * (0.68f + f1), cx + f2 * archW, baseY - archH * (0.86f + f1))
+        path.quadTo(cx + archW * 0.35f, baseY - archH * (0.68f - f2), cx + archW * 0.68f, baseY)
+        path.close()
+        canvas.drawPath(path, fillPaint)
+
+        // Bright golden-yellow inner flame core
+        fillPaint.color = Color.argb((252 * lit).toInt(), 255, 226, 98)
+        path.reset()
+        path.moveTo(cx - archW * 0.38f, baseY)
+        path.quadTo(cx, baseY - archH * (0.64f - f1 * 0.7f), cx + archW * 0.38f, baseY)
+        path.close()
+        canvas.drawPath(path, fillPaint)
       }
-      strokePaint.color = Color.rgb(106, 52, 36)
-      strokePaint.strokeWidth = 2.0f
-      rect.set(cx - archW, cy - archH * 1.05f, cx + archW, cy + size * 0.02f)
-      canvas.drawArc(rect, 180f, 180f, false, strokePaint)
     }
 
-    // Stage 3 (0.70..1.0): 3D cast-iron chimney stack + rain cap + snow rim
-    if (p > 0.70f) {
-      val chP = ((p - 0.70f) / 0.30f).coerceIn(0f, 1f)
-      val pipeX = cx + size * 0.24f
-      val pipeBot = cy - size * 0.94f
-      val pipeTop = pipeBot - size * 0.54f * chP
-      val pipeW = size * 0.14f
-      BlockCharacterDrawer.drawIsoBox(
-        canvas, pipeX - pipeW, pipeTop, pipeX + pipeW, pipeBot,
-        dx * 0.6f, dy * 0.6f, Color.rgb(66, 76, 88), fillPaint, strokePaint, path, 115, 1.2f,
-      )
-      if (chP > 0.70f) {
-        BlockCharacterDrawer.drawIsoBox(
-          canvas, pipeX - pipeW * 1.65f, pipeTop - size * 0.10f, pipeX + pipeW * 1.65f, pipeTop - size * 0.02f,
-          dx * 0.7f, dy * 0.6f, Color.rgb(50, 58, 70), fillPaint, strokePaint, path, 115, 1.1f,
-        )
+    // Stage 3 (0.72..1.0): Sturdy cast-iron stovepipe chimney + flanged rain cap + soft snow cap
+    if (p > 0.72f) {
+      val chP = ((p - 0.72f) / 0.28f).coerceIn(0f, 1f)
+      val pipeX = cx + size * 0.18f
+      val pipeBot = baseY - domeH * 0.88f
+      val pipeTop = pipeBot - size * 0.50f * chP
+      val pipeW = size * 0.13f
+
+      // Collar ring
+      fillPaint.color = Color.rgb(66, 74, 86)
+      rect.set(pipeX - pipeW * 1.45f, pipeBot - size * 0.08f, pipeX + pipeW * 1.45f, pipeBot + size * 0.08f)
+      canvas.drawOval(rect, fillPaint)
+
+      // Pipe shaft
+      fillPaint.color = Color.rgb(74, 84, 98)
+      canvas.drawRect(pipeX - pipeW, pipeTop, pipeX + pipeW, pipeBot, fillPaint)
+      fillPaint.color = Color.argb(65, 220, 236, 250)
+      canvas.drawRect(pipeX - pipeW * 0.65f, pipeTop, pipeX - pipeW * 0.25f, pipeBot, fillPaint)
+
+      if (chP > 0.65f) {
+        // Flanged chimney cap
+        fillPaint.color = Color.rgb(52, 60, 72)
+        rect.set(pipeX - pipeW * 1.85f, pipeTop - size * 0.08f, pipeX + pipeW * 1.85f, pipeTop + size * 0.04f)
+        canvas.drawOval(rect, fillPaint)
+        fillPaint.color = Color.rgb(246, 252, 255)
+        rect.set(pipeX - pipeW * 1.4f, pipeTop - size * 0.10f, pipeX + pipeW * 0.6f, pipeTop - size * 0.02f)
+        canvas.drawOval(rect, fillPaint)
       }
-      // Subtle snow dusting on left crown edge
-      fillPaint.color = Color.argb(215, 246, 252, 255)
-      canvas.drawRect(cx - size * 0.44f, cy - size * 1.01f, cx - size * 0.08f, cy - size * 0.95f, fillPaint)
+
+      // Cute snow dusting resting on left curve of the dome
+      fillPaint.color = Color.argb(228, 246, 252, 255)
+      path.reset()
+      path.moveTo(cx - domeW * 0.62f, baseY - domeH * 0.68f)
+      path.quadTo(cx - domeW * 0.34f, baseY - domeH * 0.99f, cx - domeW * 0.04f, baseY - domeH * 0.92f)
+      path.quadTo(cx - domeW * 0.32f, baseY - domeH * 0.80f, cx - domeW * 0.62f, baseY - domeH * 0.68f)
+      path.close()
+      canvas.drawPath(path, fillPaint)
     }
   }
 

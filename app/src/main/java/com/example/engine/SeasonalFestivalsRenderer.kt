@@ -238,6 +238,9 @@ internal class SeasonalFestivalsRenderer {
       else -> Unit
     }
 
+    // Hard positional pass guarantees actors never clip through each other or solid festival props
+    resolveFestivalCollisions(width, height, baseDim, event)
+
     // Update ambient items
     for (i in 0 until ambientCount) {
       ambPhase[i] += dt * 1.6f * speedMul
@@ -294,21 +297,29 @@ internal class SeasonalFestivalsRenderer {
             steer(actors[3], width * 0.58f, groundY + 10f, width * 0.5f, groundY, dt, baseDim, 0.85f * speedMul, Pose.HOLD_RED_ENVELOPE)
             steer(actors[4], -off, groundY, -off, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
           }
-          t < 22.0f -> {
+          t < 21.5f -> {
             propProgress = 1f
             for (i in 0..3) {
-              val sway = sin(t * 0.7f + i * 1.6f) * width * 0.08f
+              val sway = sin(t * 0.7f + i * 1.6f) * width * 0.055f
               val tx = width * (0.24f + i * 0.17f) + sway
               steer(actors[i], tx, groundY + (i % 2) * 14f, width * 0.5f, groundY, dt, baseDim, 0.65f * speedMul, if (i % 2 == 0) Pose.HOLD_RED_ENVELOPE else Pose.CHEER)
             }
             steer(actors[4], -off, groundY, -off, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
           }
+          t < 24.4f -> {
+            // Pack flower pots while still standing next to them before walking off-screen
+            val p = ((t - 21.5f) / 2.9f).coerceIn(0f, 1f)
+            propProgress = (1f - p).coerceIn(0f, 1f)
+            steer(actors[0], width * 0.25f, groundY, width * 0.25f, groundY, dt, baseDim, 0.75f * speedMul, Pose.CARRY_POT)
+            steer(actors[1], width * 0.75f, groundY, width * 0.75f, groundY, dt, baseDim, 0.75f * speedMul, Pose.CARRY_POT)
+            steer(actors[2], width * 0.40f, groundY + 14f, width * 0.25f, groundY, dt, baseDim, 0.7f * speedMul, Pose.IDLE_WALK)
+            steer(actors[3], width * 0.60f, groundY + 14f, width * 0.75f, groundY, dt, baseDim, 0.7f * speedMul, Pose.IDLE_WALK)
+          }
           else -> {
-            val p = ((t - 22.0f) / 5.5f).coerceIn(0f, 1f)
-            propProgress = (1f - p * 1.4f).coerceIn(0f, 1f)
+            propProgress = 0f
             for (i in 0 until actorCount) {
-              val exitX = if (i % 2 == 0) -off else width + off
-              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.05f * speedMul, if (i < 2) Pose.CARRY_POT else Pose.IDLE_WALK)
+              val exitX = nearestExitX(actors[i].x, width, off)
+              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.12f * speedMul, if (i < 2) Pose.CARRY_POT else Pose.IDLE_WALK)
             }
           }
         }
@@ -326,10 +337,10 @@ internal class SeasonalFestivalsRenderer {
             steer(actors[4], width * 0.50f, groundY + 34f, paradeX, groundY, dt, baseDim, 0.70f * speedMul, Pose.HOLD_RED_ENVELOPE)
           }
           else -> {
-            propProgress = (1f - (t - 22.5f) / 5.0f).coerceIn(0f, 1f)
+            propProgress = (1f - (t - 22.5f) / 2.8f).coerceIn(0f, 1f)
             for (i in 0 until actorCount) {
-              val exitX = if (i < 3) -off else width + off
-              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.05f * speedMul, Pose.IDLE_WALK)
+              val exitX = nearestExitX(actors[i].x, width, off)
+              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.08f * speedMul, Pose.IDLE_WALK)
             }
           }
         }
@@ -346,8 +357,8 @@ internal class SeasonalFestivalsRenderer {
             }
             steer(actors[4], -off, groundY, -off, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
           }
-          t < 22.0f -> {
-            propProgress = (0.35f + (t - 6.0f) / 6.0f).coerceIn(0f, 1f)
+          t < 21.5f -> {
+            propProgress = (0.35f + (t - 6.0f) / 5.5f).coerceIn(0f, 1f)
             if (propProgress > 0.75f) {
               steamTimer -= dt
               if (steamTimer <= 0f) {
@@ -356,16 +367,25 @@ internal class SeasonalFestivalsRenderer {
               }
             }
             for (i in 0..3) {
-              val ang = (i / 4f) * (2f * PI.toFloat())
-              steer(actors[i], cx + cos(ang) * baseDim * 0.18f, groundY + sin(ang) * 18f, cx, groundY, dt, baseDim, 0.6f * speedMul, if (propProgress < 0.75f) Pose.PAT_BUILD else Pose.WARM_HANDS)
+              val side = if (i % 2 == 0) -1f else 1f
+              val row = if (i < 2) -14f else 16f
+              steer(actors[i], cx + side * baseDim * 0.18f, groundY + row, cx, groundY, dt, baseDim, 0.62f * speedMul, if (propProgress < 0.75f) Pose.PAT_BUILD else Pose.WARM_HANDS)
+            }
+          }
+          t < 24.4f -> {
+            val p = ((t - 21.5f) / 2.9f).coerceIn(0f, 1f)
+            propProgress = (1f - p).coerceIn(0f, 1f)
+            for (i in 0..3) {
+              val side = if (i % 2 == 0) -1f else 1f
+              val row = if (i < 2) -14f else 16f
+              steer(actors[i], cx + side * baseDim * 0.18f, groundY + row, cx, groundY, dt, baseDim, 0.65f * speedMul, Pose.PAT_BUILD)
             }
           }
           else -> {
-            val p = ((t - 22.0f) / 5.5f).coerceIn(0f, 1f)
-            propProgress = (1f - p * 1.4f).coerceIn(0f, 1f)
+            propProgress = 0f
             for (i in 0 until actorCount) {
-              val exitX = if (i % 2 == 0) -off else width + off
-              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.05f * speedMul, Pose.CARRY_BRICK)
+              val exitX = nearestExitX(actors[i].x, width, off)
+              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.12f * speedMul, Pose.CARRY_BRICK)
             }
           }
         }
@@ -390,38 +410,42 @@ internal class SeasonalFestivalsRenderer {
             steer(actors[3], width * 0.72f, groundY + 18f, cx, groundY, dt, baseDim, 0.75f * speedMul, Pose.HOLD_KOI_LANTERN)
             steer(actors[4], -off, groundY, -off, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
           }
-          t < 22.0f -> {
+          t < 21.5f -> {
             propProgress = 1f
             for (i in 0..3) {
-              val tx = width * (0.26f + i * 0.16f) + sin(t * 0.6f + i) * 14f
-              steer(actors[i], tx, groundY + (i % 2) * 14f, cx, groundY - 40f, dt, baseDim, 0.58f * speedMul, if (i % 2 == 0) Pose.HOLD_STAR_LANTERN else Pose.HOLD_KOI_LANTERN)
+              val side = if (i % 2 == 0) -1f else 1f
+              val distX = if (i < 2) baseDim * 0.18f else baseDim * 0.30f
+              val tx = cx + side * distX + sin(t * 0.6f + i) * 10f
+              steer(actors[i], tx, groundY + (i / 2) * 14f, cx, groundY - 40f, dt, baseDim, 0.58f * speedMul, if (i % 2 == 0) Pose.HOLD_STAR_LANTERN else Pose.HOLD_KOI_LANTERN)
             }
           }
+          t < 24.4f -> {
+            val p = ((t - 21.5f) / 2.9f).coerceIn(0f, 1f)
+            propProgress = (1f - p).coerceIn(0f, 1f)
+            steer(actors[0], cx - baseDim * 0.16f, groundY, cx, groundY, dt, baseDim, 0.72f * speedMul, Pose.CARRY_TABLE)
+            steer(actors[1], cx + baseDim * 0.16f, groundY, cx, groundY, dt, baseDim, 0.72f * speedMul, Pose.CARRY_TABLE)
+          }
           else -> {
-            val p = ((t - 22.0f) / 5.5f).coerceIn(0f, 1f)
-            propProgress = (1f - p * 1.4f).coerceIn(0f, 1f)
+            propProgress = 0f
             for (i in 0 until actorCount) {
-              val exitX = if (i % 2 == 0) -off else width + off
-              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.05f * speedMul, if (i < 2) Pose.CARRY_TABLE else Pose.HOLD_STAR_LANTERN)
+              val exitX = nearestExitX(actors[i].x, width, off)
+              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.12f * speedMul, if (i < 2) Pose.CARRY_TABLE else Pose.HOLD_STAR_LANTERN)
             }
           }
         }
       }
       1 -> {
-        // Ch 1: Graceful lantern parade walking spaced apart from left to right & back!
+        // Ch 1: Graceful single-pass lantern parade from off-screen left to off-screen right (zero teleport!)
         propProgress = 1f
-        val paradeActive = t < 22.5f
+        val startX = -off * 1.4f
+        val span = width + off * 3.4f
+        val paradeProgress = (t / (chapterDuration * 0.92f)).coerceIn(0f, 1.2f)
         for (i in 0..3) {
-          val tx = if (paradeActive) {
-            val baseX = ((t * width * 0.09f) + i * width * 0.24f) % (width + off * 1.8f) - off * 0.9f
-            baseX
-          } else {
-            if (i % 2 == 0) -off else width + off
-          }
+          val tx = startX + (paradeProgress * span) - i * baseDim * 0.24f
           val pose = if (i % 2 == 0) Pose.HOLD_STAR_LANTERN else Pose.HOLD_KOI_LANTERN
-          steer(actors[i], tx, groundY + (i % 2) * 16f, tx + 40f, groundY, dt, baseDim, 0.78f * speedMul, pose)
+          steer(actors[i], tx, groundY + (i % 2) * 16f, tx + 40f, groundY, dt, baseDim, 0.92f * speedMul, pose)
         }
-        steer(actors[4], -off, groundY, -off, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
+        steer(actors[4], -off * 1.5f, groundY, -off * 1.5f, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
       }
       else -> {
         // Ch 2: Gather spaced apart and periodically release warm rising sky lanterns
@@ -469,19 +493,26 @@ internal class SeasonalFestivalsRenderer {
             }
             for (i in 3 until actorCount) steer(actors[i], width + off, groundY, width + off, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
           }
-          t < 22.0f -> {
-            propProgress = (0.4f + (t - 6.0f) / 8.0f).coerceIn(0f, 1f)
+          t < 21.5f -> {
+            propProgress = (0.4f + (t - 6.0f) / 7.0f).coerceIn(0f, 1f)
             for (i in 0..2) {
               val px = width * (0.26f + i * 0.24f)
-              steer(actors[i], px + 26f, groundY + 12f, px, groundY, dt, baseDim, 0.62f * speedMul, if (propProgress < 0.9f) Pose.PAT_BUILD else Pose.HOLD_CANDY_BUCKET)
+              steer(actors[i], px + baseDim * 0.09f, groundY + 14f, px, groundY, dt, baseDim, 0.62f * speedMul, if (propProgress < 0.9f) Pose.PAT_BUILD else Pose.HOLD_CANDY_BUCKET)
+            }
+          }
+          t < 24.4f -> {
+            val p = ((t - 21.5f) / 2.9f).coerceIn(0f, 1f)
+            propProgress = (1f - p).coerceIn(0f, 1f)
+            for (i in 0..2) {
+              val px = width * (0.26f + i * 0.24f)
+              steer(actors[i], px, groundY + 10f, px, groundY, dt, baseDim, 0.7f * speedMul, Pose.CARRY_POT)
             }
           }
           else -> {
-            val p = ((t - 22.0f) / 5.5f).coerceIn(0f, 1f)
-            propProgress = (1f - p * 1.4f).coerceIn(0f, 1f)
+            propProgress = 0f
             for (i in 0 until actorCount) {
-              val exitX = if (i % 2 == 0) -off else width + off
-              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.05f * speedMul, Pose.HOLD_CANDY_BUCKET)
+              val exitX = nearestExitX(actors[i].x, width, off)
+              steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.12f * speedMul, Pose.HOLD_CANDY_BUCKET)
             }
           }
         }
@@ -496,16 +527,16 @@ internal class SeasonalFestivalsRenderer {
           }
           steer(actors[4], width + off, groundY, width + off, groundY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
         } else {
-          propProgress = (1f - (t - 22.5f) / 5.0f).coerceIn(0f, 1f)
+          propProgress = (1f - (t - 22.5f) / 3.0f).coerceIn(0f, 1f)
           for (i in 0 until actorCount) {
-            val exitX = if (i % 2 == 0) -off else width + off
-            steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.05f * speedMul, Pose.HOLD_CANDY_BUCKET)
+            val exitX = nearestExitX(actors[i].x, width, off)
+            steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.12f * speedMul, Pose.HOLD_CANDY_BUCKET)
           }
         }
       }
       else -> {
         // Ch 2: Cute floating blocky ghosts tease the pumpkins while kids cheer
-        propProgress = if (t < 22.0f) 1f else (1f - (t - 22.0f) / 5.0f).coerceIn(0f, 1f)
+        propProgress = if (t < 22.0f) 1f else (1f - (t - 22.0f) / 3.0f).coerceIn(0f, 1f)
         if (t < 22.0f) {
           for (i in 0..2) {
             val tx = width * (0.26f + i * 0.24f) + sin(t * 0.9f + i) * 16f
@@ -513,8 +544,8 @@ internal class SeasonalFestivalsRenderer {
           }
         } else {
           for (i in 0 until actorCount) {
-            val exitX = if (i % 2 == 0) -off else width + off
-            steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.05f * speedMul, Pose.IDLE_WALK)
+            val exitX = nearestExitX(actors[i].x, width, off)
+            steer(actors[i], exitX, groundY, exitX, groundY, dt, baseDim, 1.12f * speedMul, Pose.IDLE_WALK)
           }
         }
       }
@@ -537,19 +568,24 @@ internal class SeasonalFestivalsRenderer {
             steer(actors[2], width * 0.46f, sandY + 14f, width * 0.5f, sandY, dt, baseDim, 0.75f * speedMul, Pose.IDLE_WALK)
             for (i in 3 until actorCount) steer(actors[i], width + off, sandY, width + off, sandY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
           }
-          t < 22.0f -> {
+          t < 21.5f -> {
             propProgress = 1f
             for (i in 0..2) {
-              val tx = width * (0.26f + i * 0.24f) + sin(t * 0.6f + i * 2f) * 18f
+              val tx = width * (0.26f + i * 0.24f) + sin(t * 0.6f + i * 2f) * 14f
               steer(actors[i], tx, sandY + (i % 2) * 10f, width * 0.5f, surfY, dt, baseDim, 0.6f * speedMul, Pose.CHEER)
             }
           }
+          t < 24.4f -> {
+            val p = ((t - 21.5f) / 2.9f).coerceIn(0f, 1f)
+            propProgress = (1f - p).coerceIn(0f, 1f)
+            steer(actors[0], width * 0.26f, sandY, width * 0.26f, sandY, dt, baseDim, 0.72f * speedMul, Pose.CARRY_UMBRELLA)
+            steer(actors[1], width * 0.74f, sandY, width * 0.74f, sandY, dt, baseDim, 0.72f * speedMul, Pose.CARRY_UMBRELLA)
+          }
           else -> {
-            val p = ((t - 22.0f) / 5.5f).coerceIn(0f, 1f)
-            propProgress = (1f - p * 1.4f).coerceIn(0f, 1f)
+            propProgress = 0f
             for (i in 0 until actorCount) {
-              val exitX = if (i % 2 == 0) -off else width + off
-              steer(actors[i], exitX, sandY, exitX, sandY, dt, baseDim, 1.05f * speedMul, if (i < 2) Pose.CARRY_UMBRELLA else Pose.IDLE_WALK)
+              val exitX = nearestExitX(actors[i].x, width, off)
+              steer(actors[i], exitX, sandY, exitX, sandY, dt, baseDim, 1.12f * speedMul, if (i < 2) Pose.CARRY_UMBRELLA else Pose.IDLE_WALK)
             }
           }
         }
@@ -562,30 +598,37 @@ internal class SeasonalFestivalsRenderer {
             propProgress = ((t - 3.5f) / 2.5f).coerceIn(0f, 0.28f)
             for (i in 0..2) {
               val ang = (i - 1) * 1.1f
-              steer(actors[i], cx + sin(ang) * baseDim * 0.16f, sandY - 10f, cx, sandY - 16f, dt, baseDim, 0.82f * speedMul, Pose.HOLD_SHOVEL)
+              steer(actors[i], cx + sin(ang) * baseDim * 0.17f, sandY - 6f, cx, sandY - 12f, dt, baseDim, 0.82f * speedMul, Pose.HOLD_SHOVEL)
             }
             for (i in 3 until actorCount) steer(actors[i], -off, sandY, -off, sandY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
           }
-          t < 22.0f -> {
-            propProgress = (0.28f + (t - 6.0f) / 9.0f).coerceIn(0f, 1f)
+          t < 21.5f -> {
+            propProgress = (0.28f + (t - 6.0f) / 8.0f).coerceIn(0f, 1f)
             for (i in 0..2) {
               val ang = (i - 1) * 1.15f
-              steer(actors[i], cx + sin(ang) * baseDim * 0.18f, sandY - 8f, cx, sandY - 16f, dt, baseDim, 0.58f * speedMul, if (propProgress < 0.9f) Pose.HOLD_SHOVEL else Pose.CHEER)
+              steer(actors[i], cx + sin(ang) * baseDim * 0.185f, sandY - 4f, cx, sandY - 12f, dt, baseDim, 0.58f * speedMul, if (propProgress < 0.9f) Pose.HOLD_SHOVEL else Pose.CHEER)
+            }
+          }
+          t < 24.4f -> {
+            val p = ((t - 21.5f) / 2.9f).coerceIn(0f, 1f)
+            propProgress = (1f - p).coerceIn(0f, 1f)
+            for (i in 0..2) {
+              val ang = (i - 1) * 1.15f
+              steer(actors[i], cx + sin(ang) * baseDim * 0.185f, sandY - 4f, cx, sandY - 12f, dt, baseDim, 0.65f * speedMul, Pose.HOLD_SHOVEL)
             }
           }
           else -> {
-            val p = ((t - 22.0f) / 5.5f).coerceIn(0f, 1f)
-            propProgress = (1f - p * 1.4f).coerceIn(0f, 1f)
+            propProgress = 0f
             for (i in 0 until actorCount) {
-              val exitX = if (i % 2 == 0) -off else width + off
-              steer(actors[i], exitX, sandY, exitX, sandY, dt, baseDim, 1.05f * speedMul, Pose.HOLD_SHOVEL)
+              val exitX = nearestExitX(actors[i].x, width, off)
+              steer(actors[i], exitX, sandY, exitX, sandY, dt, baseDim, 1.12f * speedMul, Pose.HOLD_SHOVEL)
             }
           }
         }
       }
       else -> {
         // Ch 2: 2 swimmers bob in swim rings while 2 friends volley a striped beach ball!
-        propProgress = if (t < 22.0f) 1f else (1f - (t - 22.0f) / 5.0f).coerceIn(0f, 1f)
+        propProgress = if (t in 3.8f..22.0f) 1f else 0f
         ballT += dt * 0.72f * speedMul
         if (ballT >= 1f) {
           ballT = 0f
@@ -601,11 +644,79 @@ internal class SeasonalFestivalsRenderer {
           steer(actors[4], width + off, sandY, width + off, sandY, dt, baseDim, 0.8f, Pose.IDLE_WALK)
         } else {
           for (i in 0 until actorCount) {
-            val exitX = if (i % 2 == 0) -off else width + off
-            steer(actors[i], exitX, sandY, exitX, sandY, dt, baseDim, 1.05f * speedMul, Pose.IDLE_WALK)
+            val exitX = nearestExitX(actors[i].x, width, off)
+            steer(actors[i], exitX, sandY, exitX, sandY, dt, baseDim, 1.12f * speedMul, Pose.IDLE_WALK)
           }
         }
       }
+    }
+  }
+
+  private fun nearestExitX(x: Float, width: Float, off: Float): Float =
+    if (x < width * 0.5f) -off else width + off
+
+  private fun resolveFestivalCollisions(width: Float, height: Float, baseDim: Float, event: SeasonalEvent) {
+    val minDist = baseDim * 0.115f
+    repeat(2) {
+      for (i in 0 until actorCount) {
+        for (j in i + 1 until actorCount) {
+          val a = actors[i]
+          val b = actors[j]
+          if ((a.x < -baseDim * 0.18f || a.x > width + baseDim * 0.18f) &&
+            (b.x < -baseDim * 0.18f || b.x > width + baseDim * 0.18f)
+          ) continue
+          val dx = b.x - a.x
+          val dy = b.y - a.y
+          val d = hypot(dx, dy)
+          if (d < minDist) {
+            val safeD = if (d > 0.001f) d else 1f
+            val nx = if (d > 0.001f) dx / safeD else if (i % 2 == 0) 1f else -1f
+            val ny = if (d > 0.001f) dy / safeD else 0f
+            val push = (minDist - d) * 0.5f
+            a.x -= nx * push
+            a.y -= ny * push
+            b.x += nx * push
+            b.y += ny * push
+          }
+        }
+      }
+
+      if (propProgress > 0.12f) {
+        when (event) {
+          SeasonalEvent.TET_NEW_YEAR ->
+            if (chapterIndex == 2) {
+              for (a in actors) pushOutsideEllipse(a, width * 0.50f, height * 0.68f + 12f, baseDim * 0.125f, baseDim * 0.072f)
+            }
+          SeasonalEvent.MID_AUTUMN ->
+            if (chapterIndex == 0) {
+              for (a in actors) pushOutsideEllipse(a, width * 0.50f, height * 0.68f + 18f, baseDim * 0.145f, baseDim * 0.068f)
+            }
+          SeasonalEvent.HALLOWEEN ->
+            for (p in 0..2) {
+              val px = width * (0.26f + p * 0.24f)
+              val py = height * 0.68f + (p % 2) * 18f + 16f
+              for (a in actors) pushOutsideEllipse(a, px, py, baseDim * 0.082f, baseDim * 0.056f)
+            }
+          SeasonalEvent.SUMMER_BEACH ->
+            if (chapterIndex == 1) {
+              for (a in actors) pushOutsideEllipse(a, width * 0.50f, height * 0.78f, baseDim * 0.135f, baseDim * 0.072f)
+            }
+          else -> Unit
+        }
+      }
+    }
+  }
+
+  private fun pushOutsideEllipse(a: FestivalActor, cx: Float, cy: Float, rx: Float, ry: Float) {
+    val dx = (a.x - cx) / rx
+    val dy = (a.y - cy) / ry
+    val d = hypot(dx, dy)
+    if (d < 1.0f) {
+      val safeD = if (d > 0.001f) d else 1f
+      val nx = if (d > 0.001f) dx / safeD else 0f
+      val ny = if (d > 0.001f) dy / safeD else 1f
+      a.x = cx + nx * rx
+      a.y = cy + ny * ry
     }
   }
 
@@ -705,6 +816,8 @@ internal class SeasonalFestivalsRenderer {
     hats: IntArray,
     timeSec: Float,
     showScarf: Boolean = false,
+    propY: Float = Float.MAX_VALUE,
+    drawProp: (() -> Unit)? = null,
   ) {
     for (i in 0 until actorCount) drawOrder[i] = i
     for (i in 1 until actorCount) {
@@ -717,8 +830,13 @@ internal class SeasonalFestivalsRenderer {
       }
       drawOrder[j + 1] = key
     }
+    var propDrawn = drawProp == null
     for (k in 0 until actorCount) {
       val a = actors[drawOrder[k]]
+      if (!propDrawn && a.y >= propY) {
+        drawProp?.invoke()
+        propDrawn = true
+      }
       if (a.x < -size * 2.5f || a.x > cachedW + size * 2.5f) continue
       BlockCharacterDrawer.drawBlockCharacter(
         canvas = canvas,
@@ -749,6 +867,9 @@ internal class SeasonalFestivalsRenderer {
         rect = tempRect,
         showScarf = showScarf,
       )
+    }
+    if (!propDrawn) {
+      drawProp?.invoke()
     }
   }
 
@@ -788,14 +909,7 @@ internal class SeasonalFestivalsRenderer {
     drawBlossomBranch(canvas, -8f, height * 0.06f, 1f, baseDim * 0.28f, Color.rgb(248, 138, 168))
     drawBlossomBranch(canvas, width + 8f, height * 0.08f, -1f, baseDim * 0.28f, Color.rgb(255, 212, 74))
 
-    // Active chapter props
-    if (chapterIndex == 0 && propProgress > 0.05f) {
-      drawBlossomPot(canvas, width * 0.25f, groundY + 12f, baseDim * 0.065f * propProgress, Color.rgb(248, 138, 168))
-      drawBlossomPot(canvas, width * 0.75f, groundY + 12f, baseDim * 0.065f * propProgress, Color.rgb(255, 212, 74))
-    } else if (chapterIndex == 2 && propProgress > 0.05f) {
-      drawBanhChungPot(canvas, width * 0.50f, groundY + 12f, baseDim * 0.095f, propProgress, timeSec)
-    }
-
+    val tetPropY = if ((chapterIndex == 0 || chapterIndex == 2) && propProgress > 0.05f) groundY + 12f else Float.MAX_VALUE
     drawSortedActors(
       canvas, baseDim * 0.062f, Headwear.TET_KHAN_XEP, Footwear.BOOTS,
       intArrayOf(Color.rgb(214, 48, 56), Color.rgb(238, 178, 56), Color.rgb(198, 62, 68), Color.rgb(66, 146, 128), Color.rgb(228, 134, 56)),
@@ -803,6 +917,17 @@ internal class SeasonalFestivalsRenderer {
       intArrayOf(Color.rgb(78, 38, 42), Color.rgb(92, 62, 42)),
       intArrayOf(Color.rgb(214, 52, 56), Color.rgb(242, 184, 62)),
       timeSec,
+      propY = tetPropY,
+      drawProp = if (tetPropY != Float.MAX_VALUE) {
+        {
+          if (chapterIndex == 0) {
+            drawBlossomPot(canvas, width * 0.25f, groundY + 12f, baseDim * 0.065f * propProgress, Color.rgb(248, 138, 168))
+            drawBlossomPot(canvas, width * 0.75f, groundY + 12f, baseDim * 0.065f * propProgress, Color.rgb(255, 212, 74))
+          } else {
+            drawBanhChungPot(canvas, width * 0.50f, groundY + 12f, baseDim * 0.095f, propProgress, timeSec)
+          }
+        }
+      } else null,
     )
 
     // Blocky 3D Lion Dance head hovering above lead pair in Ch 1!
@@ -810,7 +935,7 @@ internal class SeasonalFestivalsRenderer {
       val lx = actors[0].x + (actors[1].x - actors[0].x) * 0.5f
       val ly = actors[0].y - baseDim * 0.095f + sin(timeSec * 8f) * 6f
       val ls = baseDim * 0.065f * propProgress
-      BlockCharacterDrawer.drawIsoBox(canvas, lx - ls, ly - ls * 0.65f, lx + ls, ly + ls * 0.55f, -ls * 0.35f, ls * 0.25f, Color.rgb(224, 52, 56), fillPaint, strokePaint, path, 115, 1.4f)
+      BlockCharacterDrawer.drawIsoBox(canvas, lx - ls, ly - ls * 0.65f, lx + ls, ly + ls * 0.55f, -ls * 0.35f, ls * 0.25f, Color.rgb(224, 52, 56), fillPaint, strokePaint, path, 56, 0.9f)
       fillPaint.color = Color.rgb(255, 218, 74)
       canvas.drawRect(lx - ls * 0.7f, ly - ls * 0.28f, lx - ls * 0.25f, ly + ls * 0.06f, fillPaint)
       canvas.drawRect(lx + ls * 0.25f, ly - ls * 0.28f, lx + ls * 0.7f, ly + ls * 0.06f, fillPaint)
@@ -833,7 +958,7 @@ internal class SeasonalFestivalsRenderer {
   }
 
   private fun drawBlossomPot(canvas: Canvas, cx: Float, cy: Float, s: Float, flowerColor: Int) {
-    BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.65f, cy - s * 0.6f, cx + s * 0.65f, cy + s * 0.25f, -s * 0.24f, s * 0.16f, Color.rgb(196, 78, 56), fillPaint, strokePaint, path, 108, 1.2f)
+    BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.65f, cy - s * 0.6f, cx + s * 0.65f, cy + s * 0.25f, -s * 0.24f, s * 0.16f, Color.rgb(196, 78, 56), fillPaint, strokePaint, path, 52, 0.85f)
     strokePaint.color = Color.rgb(92, 56, 42)
     strokePaint.strokeWidth = 4.2f
     canvas.drawLine(cx, cy - s * 0.55f, cx, cy - s * 1.9f, strokePaint)
@@ -850,7 +975,7 @@ internal class SeasonalFestivalsRenderer {
 
   private fun drawBanhChungPot(canvas: Canvas, cx: Float, cy: Float, s: Float, p: Float, timeSec: Float) {
     // 3D brick stove base + green bánh chưng steamer pot
-    BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.75f, cy - s * 0.38f, cx + s * 0.75f, cy + s * 0.2f, -s * 0.2f, s * 0.14f, Color.rgb(168, 86, 62), fillPaint, strokePaint, path, 108, 1.3f)
+    BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.75f, cy - s * 0.38f, cx + s * 0.75f, cy + s * 0.2f, -s * 0.2f, s * 0.14f, Color.rgb(168, 86, 62), fillPaint, strokePaint, path, 54, 0.9f)
     if (p > 0.65f) {
       val flicker = sin(timeSec * 11f) * 0.08f
       fillPaint.color = Color.rgb(255, 168, 56)
@@ -858,7 +983,7 @@ internal class SeasonalFestivalsRenderer {
     }
     if (p > 0.35f) {
       val potH = s * 0.72f * ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
-      BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.56f, cy - s * 0.38f - potH, cx + s * 0.56f, cy - s * 0.36f, -s * 0.18f, s * 0.12f, Color.rgb(174, 186, 198), fillPaint, strokePaint, path, 110, 1.2f)
+      BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.56f, cy - s * 0.38f - potH, cx + s * 0.56f, cy - s * 0.36f, -s * 0.18f, s * 0.12f, Color.rgb(174, 186, 198), fillPaint, strokePaint, path, 52, 0.85f)
     }
   }
 
@@ -909,18 +1034,7 @@ internal class SeasonalFestivalsRenderer {
     strokePaint.strokeWidth = 2f
     canvas.drawLine(0f, groundY, width, groundY, strokePaint)
 
-    // 3D Wooden moon-viewing tea table & golden mooncakes (Ch 0)
-    if (chapterIndex == 0 && propProgress > 0.08f) {
-      val tx = width * 0.50f
-      val ty = groundY + 18f
-      val tw = baseDim * 0.14f * propProgress
-      BlockCharacterDrawer.drawIsoBox(canvas, tx - tw, ty - 24f, tx + tw, ty - 10f, -10f, 8f, Color.rgb(148, 92, 54), fillPaint, strokePaint, path, 110, 1.2f)
-      canvas.drawRect(tx - tw * 0.85f, ty - 10f, tx - tw * 0.68f, ty + 14f, fillPaint)
-      canvas.drawRect(tx + tw * 0.68f, ty - 10f, tx + tw * 0.85f, ty + 14f, fillPaint)
-      // Golden mooncake box & tiny warm lantern
-      BlockCharacterDrawer.drawIsoBox(canvas, tx - 14f, ty - 38f, tx + 14f, ty - 24f, -4f, 4f, Color.rgb(242, 188, 72), fillPaint, strokePaint, path, 100, 1.0f)
-    }
-
+    val maPropY = if (chapterIndex == 0 && propProgress > 0.08f) groundY + 18f else Float.MAX_VALUE
     drawSortedActors(
       canvas, baseDim * 0.062f, Headwear.MID_AUTUMN_BAND, Footwear.BOOTS,
       intArrayOf(Color.rgb(218, 92, 82), Color.rgb(74, 148, 174), Color.rgb(232, 168, 72), Color.rgb(142, 108, 188), Color.rgb(88, 162, 134)),
@@ -928,6 +1042,19 @@ internal class SeasonalFestivalsRenderer {
       intArrayOf(Color.rgb(42, 54, 86), Color.rgb(52, 42, 74)),
       intArrayOf(Color.rgb(238, 104, 88), Color.rgb(76, 152, 186)),
       timeSec,
+      propY = maPropY,
+      drawProp = if (maPropY != Float.MAX_VALUE) {
+        {
+          val tx = width * 0.50f
+          val ty = groundY + 18f
+          val tw = baseDim * 0.14f * propProgress
+          BlockCharacterDrawer.drawIsoBox(canvas, tx - tw, ty - 24f, tx + tw, ty - 10f, -10f, 8f, Color.rgb(148, 92, 54), fillPaint, strokePaint, path, 56, 0.9f)
+          fillPaint.color = Color.rgb(112, 68, 38)
+          canvas.drawRect(tx - tw * 0.85f, ty - 10f, tx - tw * 0.68f, ty + 14f, fillPaint)
+          canvas.drawRect(tx + tw * 0.68f, ty - 10f, tx + tw * 0.85f, ty + 14f, fillPaint)
+          BlockCharacterDrawer.drawIsoBox(canvas, tx - 14f, ty - 38f, tx + 14f, ty - 24f, -4f, 4f, Color.rgb(242, 188, 72), fillPaint, strokePaint, path, 48, 0.8f)
+        }
+      } else null,
     )
 
     for (i in 0 until ambientCount / 2) {
@@ -953,28 +1080,7 @@ internal class SeasonalFestivalsRenderer {
     fillPaint.color = Color.rgb(34, 24, 48)
     canvas.drawRect(0f, groundY, width, height, fillPaint)
 
-    // Blocky 3D glowing jack-o'-lantern pumpkins scaled by propProgress
-    if (propProgress > 0.05f) {
-      for (p in 0..2) {
-        val px = width * (0.26f + p * 0.24f)
-        val py = groundY + (p % 2) * 18f + 16f
-        val pr = baseDim * 0.056f * propProgress
-        val flicker = 0.86f + 0.14f * sin(timeSec * 6f + p * 2f)
-        if (propProgress > 0.6f) {
-          fillPaint.color = Color.argb((52 * flicker).toInt(), 255, 152, 48)
-          canvas.drawCircle(px, py, pr * 2.2f, fillPaint)
-        }
-        BlockCharacterDrawer.drawIsoBox(canvas, px - pr, py - pr * 0.8f, px + pr, py + pr * 0.7f, -pr * 0.35f, pr * 0.25f, Color.rgb(238, 122, 42), fillPaint, strokePaint, path, 115, 1.3f)
-        BlockCharacterDrawer.drawIsoBox(canvas, px - pr * 0.2f, py - pr * 1.15f, px + pr * 0.2f, py - pr * 0.78f, -4f, 4f, Color.rgb(68, 108, 52), fillPaint, strokePaint, path, 100, 1.0f)
-        if (propProgress > 0.6f) {
-          fillPaint.color = Color.rgb(255, 224, 96)
-          canvas.drawRect(px - pr * 0.52f, py - pr * 0.36f, px - pr * 0.22f, py - pr * 0.1f, fillPaint)
-          canvas.drawRect(px + pr * 0.22f, py - pr * 0.36f, px + pr * 0.52f, py - pr * 0.1f, fillPaint)
-          canvas.drawRect(px - pr * 0.48f, py + pr * 0.14f, px + pr * 0.48f, py + pr * 0.36f, fillPaint)
-        }
-      }
-    }
-
+    val hwPropY = if (propProgress > 0.05f) groundY + 18f else Float.MAX_VALUE
     drawSortedActors(
       canvas, baseDim * 0.062f, Headwear.HALLOWEEN_WITCH_HAT, Footwear.BOOTS,
       intArrayOf(Color.rgb(72, 46, 108), Color.rgb(218, 108, 48), Color.rgb(62, 134, 98), Color.rgb(122, 52, 92), Color.rgb(48, 56, 78)),
@@ -983,6 +1089,29 @@ internal class SeasonalFestivalsRenderer {
       intArrayOf(Color.rgb(42, 30, 58), Color.rgb(52, 36, 68)),
       timeSec,
       showScarf = true,
+      propY = hwPropY,
+      drawProp = if (hwPropY != Float.MAX_VALUE) {
+        {
+          for (p in 0..2) {
+            val px = width * (0.26f + p * 0.24f)
+            val py = groundY + (p % 2) * 18f + 16f
+            val pr = baseDim * 0.056f * propProgress
+            val flicker = 0.86f + 0.14f * sin(timeSec * 6f + p * 2f)
+            if (propProgress > 0.6f) {
+              fillPaint.color = Color.argb((52 * flicker).toInt(), 255, 152, 48)
+              canvas.drawCircle(px, py, pr * 2.2f, fillPaint)
+            }
+            BlockCharacterDrawer.drawIsoBox(canvas, px - pr, py - pr * 0.8f, px + pr, py + pr * 0.7f, -pr * 0.35f, pr * 0.25f, Color.rgb(238, 122, 42), fillPaint, strokePaint, path, 52, 0.9f)
+            BlockCharacterDrawer.drawIsoBox(canvas, px - pr * 0.2f, py - pr * 1.15f, px + pr * 0.2f, py - pr * 0.78f, -4f, 4f, Color.rgb(68, 108, 52), fillPaint, strokePaint, path, 48, 0.8f)
+            if (propProgress > 0.6f) {
+              fillPaint.color = Color.rgb(255, 224, 96)
+              canvas.drawRect(px - pr * 0.52f, py - pr * 0.36f, px - pr * 0.22f, py - pr * 0.1f, fillPaint)
+              canvas.drawRect(px + pr * 0.22f, py - pr * 0.36f, px + pr * 0.52f, py - pr * 0.1f, fillPaint)
+              canvas.drawRect(px - pr * 0.48f, py + pr * 0.14f, px + pr * 0.48f, py + pr * 0.36f, fillPaint)
+            }
+          }
+        }
+      } else null,
     )
 
     // Friendly floating 3D blocky sheet ghosts in Ch 2!
@@ -1056,27 +1185,7 @@ internal class SeasonalFestivalsRenderer {
       }
     }
 
-    // Ch 1: Multi-tower 3D blocky sandcastle!
-    if (chapterIndex == 1 && propProgress > 0.05f) {
-      val cx = width * 0.50f
-      val cy = height * 0.78f
-      val s = baseDim * 0.095f
-      BlockCharacterDrawer.drawIsoBox(canvas, cx - s, cy - s * 0.52f * propProgress, cx + s, cy + s * 0.25f, -s * 0.22f, s * 0.16f, Color.rgb(228, 194, 132), fillPaint, strokePaint, path, 105, 1.2f)
-      if (propProgress > 0.4f) {
-        val th = s * 0.65f * ((propProgress - 0.4f) / 0.6f).coerceIn(0f, 1f)
-        BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.85f, cy - s * 0.52f - th, cx - s * 0.35f, cy - s * 0.48f, -s * 0.14f, s * 0.1f, Color.rgb(236, 204, 144), fillPaint, strokePaint, path, 105, 1.1f)
-        BlockCharacterDrawer.drawIsoBox(canvas, cx + s * 0.35f, cy - s * 0.52f - th, cx + s * 0.85f, cy - s * 0.48f, -s * 0.14f, s * 0.1f, Color.rgb(236, 204, 144), fillPaint, strokePaint, path, 105, 1.1f)
-        BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.30f, cy - s * 0.52f - th * 1.28f, cx + s * 0.30f, cy - s * 0.48f, -s * 0.14f, s * 0.1f, Color.rgb(242, 214, 156), fillPaint, strokePaint, path, 105, 1.1f)
-        if (propProgress > 0.85f) {
-          strokePaint.color = Color.rgb(122, 82, 52)
-          strokePaint.strokeWidth = 2.4f
-          canvas.drawLine(cx, cy - s * 0.52f - th * 1.28f, cx, cy - s * 1.65f, strokePaint)
-          fillPaint.color = Color.rgb(238, 72, 76)
-          canvas.drawRect(cx, cy - s * 1.65f, cx + 16f, cy - s * 1.48f, fillPaint)
-        }
-      }
-    }
-
+    val castleY = if (chapterIndex == 1 && propProgress > 0.05f) height * 0.78f + 6f else Float.MAX_VALUE
     drawSortedActors(
       canvas, baseDim * 0.058f, Headwear.SUMMER_SUN_HAT, Footwear.SANDALS,
       intArrayOf(Color.rgb(52, 188, 212), Color.rgb(255, 134, 98), Color.rgb(242, 198, 72), Color.rgb(86, 198, 142), Color.rgb(238, 118, 148)),
@@ -1084,6 +1193,28 @@ internal class SeasonalFestivalsRenderer {
       intArrayOf(Color.rgb(36, 118, 168), Color.rgb(218, 92, 76)),
       intArrayOf(Color.rgb(242, 206, 126), Color.rgb(248, 216, 142)),
       timeSec,
+      propY = castleY,
+      drawProp = if (castleY != Float.MAX_VALUE) {
+        {
+          val cx = width * 0.50f
+          val cy = height * 0.78f
+          val s = baseDim * 0.095f
+          BlockCharacterDrawer.drawIsoBox(canvas, cx - s, cy - s * 0.52f * propProgress, cx + s, cy + s * 0.25f, -s * 0.22f, s * 0.16f, Color.rgb(228, 194, 132), fillPaint, strokePaint, path, 54, 0.9f)
+          if (propProgress > 0.4f) {
+            val th = s * 0.65f * ((propProgress - 0.4f) / 0.6f).coerceIn(0f, 1f)
+            BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.85f, cy - s * 0.52f - th, cx - s * 0.35f, cy - s * 0.48f, -s * 0.14f, s * 0.1f, Color.rgb(236, 204, 144), fillPaint, strokePaint, path, 52, 0.85f)
+            BlockCharacterDrawer.drawIsoBox(canvas, cx + s * 0.35f, cy - s * 0.52f - th, cx + s * 0.85f, cy - s * 0.48f, -s * 0.14f, s * 0.1f, Color.rgb(236, 204, 144), fillPaint, strokePaint, path, 52, 0.85f)
+            BlockCharacterDrawer.drawIsoBox(canvas, cx - s * 0.30f, cy - s * 0.52f - th * 1.28f, cx + s * 0.30f, cy - s * 0.48f, -s * 0.14f, s * 0.1f, Color.rgb(242, 214, 156), fillPaint, strokePaint, path, 52, 0.85f)
+            if (propProgress > 0.85f) {
+              strokePaint.color = Color.rgb(122, 82, 52)
+              strokePaint.strokeWidth = 2.4f
+              canvas.drawLine(cx, cy - s * 0.52f - th * 1.28f, cx, cy - s * 1.65f, strokePaint)
+              fillPaint.color = Color.rgb(238, 72, 76)
+              canvas.drawRect(cx, cy - s * 1.65f, cx + 16f, cy - s * 1.48f, fillPaint)
+            }
+          }
+        }
+      } else null,
     )
 
     // Ch 2: Striped beach ball arc volleyed between the 2 beach players!
