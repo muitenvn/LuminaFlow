@@ -45,6 +45,7 @@ fun TouchEffectsScreen(
   onIntensityChange: (Float) -> Unit,
   onOpenFullscreen: () -> Unit,
   modifier: Modifier = Modifier,
+  isPreviewActive: Boolean = true,
 ) {
   val config = uiState.config
 
@@ -78,6 +79,7 @@ fun TouchEffectsScreen(
         strings = strings,
         onOpenFullscreen = onOpenFullscreen,
         modifier = Modifier.widthIn(max = 680.dp),
+        isActive = isPreviewActive,
       )
     }
 

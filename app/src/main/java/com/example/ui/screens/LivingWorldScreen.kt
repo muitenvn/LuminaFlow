@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DirectionsWalk
@@ -56,9 +57,15 @@ fun LivingWorldScreen(
   onApplyWallpaper: () -> Unit,
   onOpenScreensaver: () -> Unit,
   modifier: Modifier = Modifier,
+  isPreviewActive: Boolean = true,
 ) {
   val livingScenes =
-    listOf(SceneType.KOI_POND, SceneType.SKY_FLOCK, SceneType.EVENING_STROLL)
+    listOf(
+      SceneType.KOI_POND,
+      SceneType.SKY_FLOCK,
+      SceneType.EVENING_STROLL,
+      SceneType.ICE_SKATING,
+    )
 
   LazyColumn(
     modifier = modifier.fillMaxSize(),
@@ -90,6 +97,7 @@ fun LivingWorldScreen(
         strings = strings,
         onOpenFullscreen = onOpenFullscreen,
         modifier = Modifier.widthIn(max = 680.dp),
+        isActive = isPreviewActive,
       )
     }
 
@@ -270,5 +278,6 @@ private fun iconForLivingScene(scene: SceneType): ImageVector =
     SceneType.KOI_POND -> Icons.Rounded.Water
     SceneType.SKY_FLOCK -> Icons.Rounded.Air
     SceneType.EVENING_STROLL -> Icons.Rounded.DirectionsWalk
+    SceneType.ICE_SKATING -> Icons.Rounded.AcUnit
     else -> Icons.Rounded.Water
   }

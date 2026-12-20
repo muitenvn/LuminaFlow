@@ -63,11 +63,14 @@ class LivingDreamService : DreamService() {
 
     private var running = false
     private var prevDrawNanos = 0L
+    private var lastChoreographerNanos = 0L
+    private val minFrameIntervalNs = 15_000_000L
 
     fun startAnimating() {
       if (running) return
       running = true
       prevDrawNanos = 0L
+      lastChoreographerNanos = 0L
       Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -79,6 +82,11 @@ class LivingDreamService : DreamService() {
 
     override fun doFrame(frameTimeNanos: Long) {
       if (!running) return
+      if (lastChoreographerNanos != 0L && (frameTimeNanos - lastChoreographerNanos) < minFrameIntervalNs) {
+        Choreographer.getInstance().postFrameCallback(this)
+        return
+      }
+      lastChoreographerNanos = frameTimeNanos
       invalidate()
       Choreographer.getInstance().postFrameCallback(this)
     }

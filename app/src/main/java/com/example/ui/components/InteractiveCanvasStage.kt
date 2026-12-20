@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Icon
@@ -42,7 +43,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,8 +58,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,21 +66,37 @@ import com.example.model.ColorPalettePreset
 import com.example.model.TouchInteractionStyle
 import com.example.model.WallpaperConfig
 import com.example.ui.AppStrings
+import kotlinx.coroutines.delay
 
 private class LivePreviewAndroidView(
   context: Context,
   isScreensaverMode: Boolean,
+  private val minFrameIntervalNs: Long = 28_000_000L,
+  private val onUserInteraction: (() -> Unit)? = null,
 ) : View(context), Choreographer.FrameCallback {
   private val engine = LivingSceneEngine(isScreensaverMode = isScreensaverMode)
   var config = WallpaperConfig()
 
+  private var activeRender = true
   private var running = false
   private var prevDrawNanos = 0L
+  private var lastChoreographerNanos = 0L
+
+  fun setRenderActive(active: Boolean) {
+    if (activeRender == active) return
+    activeRender = active
+    if (active && isAttachedToWindow) {
+      start()
+    } else if (!active) {
+      stop()
+    }
+  }
 
   fun start() {
-    if (running) return
+    if (running || !activeRender) return
     running = true
     prevDrawNanos = 0L
+    lastChoreographerNanos = 0L
     Choreographer.getInstance().postFrameCallback(this)
   }
 
@@ -89,7 +108,7 @@ private class LivePreviewAndroidView(
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    start()
+    if (activeRender) start()
   }
 
   override fun onDetachedFromWindow() {
@@ -98,7 +117,15 @@ private class LivePreviewAndroidView(
   }
 
   override fun doFrame(frameTimeNanos: Long) {
-    if (!running) return
+    if (!running || !activeRender) {
+      running = false
+      return
+    }
+    if (lastChoreographerNanos != 0L && (frameTimeNanos - lastChoreographerNanos) < minFrameIntervalNs) {
+      Choreographer.getInstance().postFrameCallback(this)
+      return
+    }
+    lastChoreographerNanos = frameTimeNanos
     invalidate()
     Choreographer.getInstance().postFrameCallback(this)
   }
@@ -123,10 +150,12 @@ private class LivePreviewAndroidView(
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         parent?.requestDisallowInterceptTouchEvent(true)
+        onUserInteraction?.invoke()
         engine.onTap(event.x, event.y, config)
         return true
       }
       MotionEvent.ACTION_MOVE -> {
+        onUserInteraction?.invoke()
         engine.onDrag(event.x, event.y, config)
         return true
       }
@@ -148,26 +177,58 @@ fun InteractiveCanvasStage(
   onOpenFullscreen: () -> Unit,
   modifier: Modifier = Modifier,
   isScreensaverPreview: Boolean = false,
+  isActive: Boolean = true,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  var isResumed by remember { mutableStateOf(true) }
+  var isAutoPaused by remember { mutableStateOf(false) }
+  var interactionTick by remember { mutableStateOf(0) }
+
   val canvasView = remember(isScreensaverPreview) {
-    LivePreviewAndroidView(context, isScreensaverPreview)
+    LivePreviewAndroidView(
+      context = context,
+      isScreensaverMode = isScreensaverPreview,
+      minFrameIntervalNs = 28_000_000L,
+      onUserInteraction = {
+        isAutoPaused = false
+        interactionTick++
+      },
+    )
   }
 
   DisposableEffect(lifecycleOwner, canvasView) {
     val observer = LifecycleEventObserver { _, event ->
       when (event) {
-        Lifecycle.Event.ON_RESUME -> canvasView.start()
-        Lifecycle.Event.ON_PAUSE -> canvasView.stop()
+        Lifecycle.Event.ON_RESUME -> isResumed = true
+        Lifecycle.Event.ON_PAUSE -> isResumed = false
         else -> Unit
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose {
       lifecycleOwner.lifecycle.removeObserver(observer)
-      canvasView.stop()
+      canvasView.setRenderActive(false)
     }
+  }
+
+  // Wake immediately whenever user edits any scene/palette/touch setting or closes fullscreen
+  LaunchedEffect(config, isActive) {
+    if (isActive) {
+      isAutoPaused = false
+    }
+  }
+
+  // Automatically pause inline preview after 10s of inactivity to save battery and prevent lag
+  LaunchedEffect(config, interactionTick, isActive, isAutoPaused, isResumed) {
+    if (isActive && isResumed && !isAutoPaused) {
+      delay(10_000L)
+      isAutoPaused = true
+    }
+  }
+
+  LaunchedEffect(isActive, isResumed, isAutoPaused, canvasView) {
+    canvasView.setRenderActive(isActive && isResumed && !isAutoPaused)
   }
 
   Surface(
@@ -184,6 +245,19 @@ fun InteractiveCanvasStage(
         },
         modifier = Modifier.fillMaxSize(),
       )
+
+      if (isAutoPaused) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .background(Color.Black.copy(alpha = 0.22f))
+              .clickable {
+                isAutoPaused = false
+                interactionTick++
+              }
+              .testTag("preview_paused_overlay"),
+        )
+      }
 
       // Top-left active scene + active touch magic pill
       Surface(
@@ -233,11 +307,21 @@ fun InteractiveCanvasStage(
         )
       }
 
-      // Bottom hint pill
+      // Bottom hint / pause status pill
       Surface(
-        modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .padding(12.dp)
+            .let { base ->
+              if (isAutoPaused) base.testTag("preview_paused_badge") else base
+            },
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+        color =
+          if (isAutoPaused) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+          else MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
+        border =
+          if (isAutoPaused) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+          else null,
       ) {
         Row(
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -245,15 +329,17 @@ fun InteractiveCanvasStage(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Icon(
-            imageVector = Icons.Rounded.TouchApp,
+            imageVector = if (isAutoPaused) Icons.Rounded.PauseCircle else Icons.Rounded.TouchApp,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier.size(16.dp),
           )
           Text(
-            text = strings.tapPreviewHint,
+            text = if (isAutoPaused) strings.previewPausedHint else strings.tapPreviewHint,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color =
+              if (isAutoPaused) MaterialTheme.colorScheme.onSurface
+              else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -271,44 +357,58 @@ fun FullscreenPreviewDialog(
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val canvasView = remember(isScreensaverPreview) {
-    LivePreviewAndroidView(context, isScreensaverPreview)
+    LivePreviewAndroidView(
+      context = context,
+      isScreensaverMode = isScreensaverPreview,
+      minFrameIntervalNs = 15_000_000L,
+    )
   }
 
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties =
-      DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-  ) {
-    BackHandler(onBack = onDismiss)
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-      AndroidView(
-        factory = { canvasView },
-        update = { view ->
-          view.config = config
-        },
-        modifier = Modifier.fillMaxSize().testTag("fullscreen_canvas"),
-      )
-
-      IconButton(
-        onClick = onDismiss,
-        colors =
-          IconButtonDefaults.iconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-          ),
-        modifier =
-          Modifier.align(Alignment.TopEnd)
-            .statusBarsPadding()
-            .padding(12.dp)
-            .testTag("close_fullscreen_button"),
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.Close,
-          contentDescription = strings.closeFullscreen,
-          modifier = Modifier.size(22.dp),
-        )
+  DisposableEffect(lifecycleOwner, canvasView) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> canvasView.setRenderActive(true)
+        Lifecycle.Event.ON_PAUSE -> canvasView.setRenderActive(false)
+        else -> Unit
       }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      canvasView.setRenderActive(false)
+    }
+  }
+
+  BackHandler(onBack = onDismiss)
+  Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    AndroidView(
+      factory = { canvasView },
+      update = { view ->
+        view.config = config
+      },
+      modifier = Modifier.fillMaxSize().testTag("fullscreen_canvas"),
+    )
+
+    IconButton(
+      onClick = onDismiss,
+      colors =
+        IconButtonDefaults.iconButtonColors(
+          containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+          contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+      modifier =
+        Modifier.align(Alignment.TopEnd)
+          .statusBarsPadding()
+          .padding(12.dp)
+          .testTag("close_fullscreen_button"),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Close,
+        contentDescription = strings.closeFullscreen,
+        modifier = Modifier.size(22.dp),
+      )
     }
   }
 }

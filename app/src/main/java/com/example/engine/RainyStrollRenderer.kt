@@ -23,17 +23,26 @@ internal class RainyStrollRenderer {
       strokeJoin = Paint.Join.ROUND
     }
   private val path = Path()
+  private val tempRect = RectF()
+  private val lampRatioXs = floatArrayOf(0.22f, 0.78f)
 
-  private data class Vec3(val x: Float, val y: Float, val z: Float)
+  // Cached screen-size shaders
+  private var cachedW = -1f
+  private var cachedH = -1f
+  private var cachedSkyShader: LinearGradient? = null
+  private var cachedMoonShader: RadialGradient? = null
+  private var cachedBoulevardShader: LinearGradient? = null
+  private var cachedWaterSheenShader: LinearGradient? = null
 
-  private data class LanternFace(
-    val p0: Vec3,
-    val p1: Vec3,
-    val p2: Vec3,
-    val p3: Vec3,
-    val avgZ: Float,
-    val glow: Float,
-  )
+  // Pre-allocated 3D lantern projection buffers (zero per-frame allocations)
+  private val topX = FloatArray(6)
+  private val topY = FloatArray(6)
+  private val topZ = FloatArray(6)
+  private val botX = FloatArray(6)
+  private val botY = FloatArray(6)
+  private val botZ = FloatArray(6)
+  private val faceOrder = intArrayOf(0, 1, 2, 3, 4, 5)
+  private val faceAvgZ = FloatArray(6)
 
   fun drawScene(
     canvas: Canvas,
@@ -48,23 +57,66 @@ internal class RainyStrollRenderer {
     val primary = palette.primaryHex.toInt()
     val secondary = palette.secondaryHex.toInt()
     val accent = palette.accentHex.toInt()
+    val moonX = width * 0.78f
+    val moonY = height * 0.17f
+    val moonR = minOf(width, height) * 0.082f
+    val groundH = height - horizonY
 
-    // 1. Luminous twilight cobalt-to-sunset-amber sky (rich blue-hour contrast, never pitch black!)
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        0f,
-        0f,
-        horizonY + 24f,
-        intArrayOf(
-          Color.rgb(24, 58, 118),
-          Color.rgb(48, 102, 168),
-          Color.rgb(122, 158, 198),
-          Color.rgb(214, 174, 148),
-        ),
-        floatArrayOf(0f, 0.45f, 0.80f, 1f),
-        Shader.TileMode.CLAMP,
-      )
+    if (cachedW != width || cachedH != height || cachedSkyShader == null) {
+      cachedW = width
+      cachedH = height
+      cachedSkyShader =
+        LinearGradient(
+          0f,
+          0f,
+          0f,
+          horizonY + 24f,
+          intArrayOf(
+            Color.rgb(24, 58, 118),
+            Color.rgb(48, 102, 168),
+            Color.rgb(122, 158, 198),
+            Color.rgb(214, 174, 148),
+          ),
+          floatArrayOf(0f, 0.45f, 0.80f, 1f),
+          Shader.TileMode.CLAMP,
+        )
+      cachedMoonShader =
+        RadialGradient(
+          moonX,
+          moonY,
+          moonR * 2.8f,
+          Color.argb(95, 224, 244, 255),
+          Color.TRANSPARENT,
+          Shader.TileMode.CLAMP,
+        )
+      cachedBoulevardShader =
+        LinearGradient(
+          0f,
+          horizonY,
+          0f,
+          height,
+          Color.rgb(34, 62, 92),
+          Color.rgb(16, 36, 58),
+          Shader.TileMode.CLAMP,
+        )
+      cachedWaterSheenShader =
+        LinearGradient(
+          0f,
+          horizonY - 12f,
+          0f,
+          horizonY + groundH * 0.25f,
+          intArrayOf(
+            Color.TRANSPARENT,
+            Color.argb(72, 68, 168, 228),
+            Color.TRANSPARENT,
+          ),
+          floatArrayOf(0f, 0.45f, 1f),
+          Shader.TileMode.CLAMP,
+        )
+    }
+
+    // 1. Luminous twilight cobalt-to-sunset-amber sky
+    fillPaint.shader = cachedSkyShader
     canvas.drawRect(0f, 0f, width, horizonY + 24f, fillPaint)
     fillPaint.shader = null
 
@@ -78,18 +130,7 @@ internal class RainyStrollRenderer {
     }
 
     // Soft glowing crescent moon in twilight blue sky
-    val moonX = width * 0.78f
-    val moonY = height * 0.17f
-    val moonR = minOf(width, height) * 0.082f
-    fillPaint.shader =
-      RadialGradient(
-        moonX,
-        moonY,
-        moonR * 2.8f,
-        Color.argb(95, 224, 244, 255),
-        Color.TRANSPARENT,
-        Shader.TileMode.CLAMP,
-      )
+    fillPaint.shader = cachedMoonShader
     canvas.drawCircle(moonX, moonY, moonR * 2.8f, fillPaint)
     fillPaint.shader = null
     fillPaint.color = Color.rgb(248, 252, 255)
@@ -102,10 +143,10 @@ internal class RainyStrollRenderer {
     drawPerspectiveBoulevard(canvas, width, height, horizonY, timeSec, primary, secondary)
 
     // 4. Volumetric glowing streetlamps
-    val lampXs = floatArrayOf(width * 0.22f, width * 0.78f)
-    for (lx in lampXs) {
-      drawStreetLamp3D(canvas, lx, horizonY, height, timeSec, accent)
-    }
+    val lamp0X = width * lampRatioXs[0]
+    val lamp1X = width * lampRatioXs[1]
+    drawStreetLamp3D(canvas, lamp0X, horizonY, height, timeSec, accent)
+    drawStreetLamp3D(canvas, lamp1X, horizonY, height, timeSec, accent)
 
     // 5. Organic perspective water ripples on wet stone / puddles
     for (ripple in ripples) {
@@ -124,21 +165,21 @@ internal class RainyStrollRenderer {
         timeSec = timeSec,
         crestColor = crest,
         strokePaint = strokePaint,
+        fillPaint = fillPaint,
         path = path,
         perspectiveYScale = 0.34f,
       )
     }
 
-    // 6. Depth-sort walkers far -> near
-    val sortedWalkers = walkers.sortedByDescending { it.zDepth }
+    // 6. Draw depth-sorted walkers (pre-sorted in LivingWorldRenderer.ensurePopulated)
     val basePersonH = minOf(width, height) * 0.27f
 
-    for (w in sortedWalkers) {
+    for (w in walkers) {
       val depthScale = (1.12f / w.zDepth).coerceIn(0.68f, 1.28f)
       val groundY = horizonY + (height - horizonY) * ((w.yRatio - 0.65f) * 2.4f).coerceIn(0.18f, 0.86f)
       val personH = basePersonH * w.scale * depthScale
 
-      val nearestLampX = if (kotlin.math.abs(w.x - lampXs[0]) < kotlin.math.abs(w.x - lampXs[1])) lampXs[0] else lampXs[1]
+      val nearestLampX = if (kotlin.math.abs(w.x - lamp0X) < kotlin.math.abs(w.x - lamp1X)) lamp0X else lamp1X
       val lightDir = if (nearestLampX >= w.x) 1f else -1f
 
       drawWalkerReflection(canvas, w.x, groundY, personH, w.walkPhase, w.direction, w.coatColor, timeSec)
@@ -212,17 +253,8 @@ internal class RainyStrollRenderer {
   ) {
     val groundH = height - horizonY
 
-    // Wet slate-blue stone promenade
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        horizonY,
-        0f,
-        height,
-        Color.rgb(34, 62, 92),
-        Color.rgb(16, 36, 58),
-        Shader.TileMode.CLAMP,
-      )
+    // Wet slate-blue stone promenade (cached shader)
+    fillPaint.shader = cachedBoulevardShader
     canvas.drawRect(0f, horizonY, width, height, fillPaint)
     fillPaint.shader = null
 
@@ -241,45 +273,24 @@ internal class RainyStrollRenderer {
       canvas.drawLine(0f, y, width, y, strokePaint)
     }
 
-    // Ocean-blue reflective water sheen along promenade edge
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        horizonY - 12f,
-        0f,
-        horizonY + groundH * 0.25f,
-        intArrayOf(
-          Color.TRANSPARENT,
-          Color.argb(72, 68, 168, 228),
-          Color.TRANSPARENT,
-        ),
-        floatArrayOf(0f, 0.45f, 1f),
-        Shader.TileMode.CLAMP,
-      )
+    // Ocean-blue reflective water sheen along promenade edge (cached shader)
+    fillPaint.shader = cachedWaterSheenShader
     canvas.drawRect(0f, horizonY - 12f, width, horizonY + groundH * 0.25f, fillPaint)
     fillPaint.shader = null
 
-    // Ocean-blue wet stone mirror puddles
+    // Ocean-blue wet stone mirror puddles (zero-alloc layered ovals)
     for (p in 0..3) {
       val px = width * (0.16f + p * 0.23f) + sin(timeSec * 0.4f + p) * 8f
       val py = curbY + (height - curbY) * (0.28f + (p % 2) * 0.34f)
       val rx = width * (0.12f + (p % 2) * 0.05f)
       val ry = rx * 0.21f
-      fillPaint.shader =
-        RadialGradient(
-          px,
-          py,
-          rx,
-          Color.argb(75, 58, 168, 232),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
-      canvas.save()
-      canvas.scale(1f, ry / rx, px, py)
-      canvas.drawCircle(px, py, rx, fillPaint)
-      canvas.restore()
+      fillPaint.color = Color.argb(32, 58, 168, 232)
+      tempRect.set(px - rx, py - ry, px + rx, py + ry)
+      canvas.drawOval(tempRect, fillPaint)
+      fillPaint.color = Color.argb(46, 86, 186, 245)
+      tempRect.set(px - rx * 0.58f, py - ry * 0.58f, px + rx * 0.58f, py + ry * 0.58f)
+      canvas.drawOval(tempRect, fillPaint)
     }
-    fillPaint.shader = null
   }
 
   private fun drawStreetLamp3D(
@@ -305,31 +316,14 @@ internal class RainyStrollRenderer {
     path.lineTo(lx + height * 0.14f, horizonY + height * 0.14f)
     path.lineTo(lx - height * 0.14f, horizonY + height * 0.14f)
     path.close()
-    fillPaint.shader =
-      LinearGradient(
-        lx,
-        lampTopY,
-        lx,
-        horizonY + height * 0.14f,
-        Color.argb(68, 255, 224, 152),
-        Color.TRANSPARENT,
-        Shader.TileMode.CLAMP,
-      )
+    fillPaint.color = Color.argb(30, 255, 224, 152)
     canvas.drawPath(path, fillPaint)
-    fillPaint.shader = null
 
-    val haloR = height * 0.12f
-    fillPaint.shader =
-      RadialGradient(
-        lx,
-        lampTopY,
-        haloR,
-        Color.argb(165, 255, 226, 156),
-        Color.TRANSPARENT,
-        Shader.TileMode.CLAMP,
-      )
+    val haloR = height * 0.11f
+    fillPaint.color = Color.argb(38, 255, 226, 156)
     canvas.drawCircle(lx, lampTopY, haloR, fillPaint)
-    fillPaint.shader = null
+    fillPaint.color = Color.argb(85, 255, 226, 156)
+    canvas.drawCircle(lx, lampTopY, haloR * 0.52f, fillPaint)
 
     fillPaint.color = Color.rgb(255, 240, 198)
     canvas.drawCircle(lx, lampTopY, 6.5f, fillPaint)
@@ -338,11 +332,13 @@ internal class RainyStrollRenderer {
       val ry = horizonY + 14f + r * 20f
       val rw = 12f + r * 9.5f + sin(timeSec * 3.2f + r * 0.9f) * 6f
       fillPaint.color = Color.argb((84 - r * 10).coerceAtLeast(12), 255, 220, 148)
-      canvas.drawRoundRect(RectF(lx - rw, ry, lx + rw, ry + 5f), 4f, 4f, fillPaint)
+      tempRect.set(lx - rw, ry, lx + rw, ry + 5f)
+      canvas.drawRoundRect(tempRect, 4f, 4f, fillPaint)
     }
 
     fillPaint.color = Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent))
-    canvas.drawOval(RectF(lx - 11f, lampTopY - 9f, lx + 11f, lampTopY - 2f), fillPaint)
+    tempRect.set(lx - 11f, lampTopY - 9f, lx + 11f, lampTopY - 2f)
+    canvas.drawOval(tempRect, fillPaint)
   }
 
   private fun drawWalkerReflection(
@@ -356,26 +352,13 @@ internal class RainyStrollRenderer {
     timeSec: Float,
   ) {
     val sway = sin(timeSec * 4f + x * 0.02f) * 3f
-    fillPaint.shader =
-      LinearGradient(
-        x,
-        groundY,
-        x,
-        groundY + personH * 0.50f,
-        Color.argb(82, Color.red(coatColor), Color.green(coatColor), Color.blue(coatColor)),
-        Color.TRANSPARENT,
-        Shader.TileMode.CLAMP,
-      )
+    fillPaint.color = Color.argb(56, Color.red(coatColor), Color.green(coatColor), Color.blue(coatColor))
     val stride = sin(phase) * personH * 0.14f * dir
-    canvas.drawOval(
-      RectF(x - personH * 0.12f + sway, groundY + 2f, x + personH * 0.12f + sway, groundY + personH * 0.34f),
-      fillPaint,
-    )
-    canvas.drawOval(
-      RectF(x + stride - personH * 0.06f, groundY + 2f, x + stride + personH * 0.06f, groundY + personH * 0.42f),
-      fillPaint,
-    )
-    fillPaint.shader = null
+    tempRect.set(x - personH * 0.12f + sway, groundY + 2f, x + personH * 0.12f + sway, groundY + personH * 0.34f)
+    canvas.drawOval(tempRect, fillPaint)
+    fillPaint.color = Color.argb(38, Color.red(coatColor), Color.green(coatColor), Color.blue(coatColor))
+    tempRect.set(x + stride - personH * 0.06f, groundY + 2f, x + stride + personH * 0.06f, groundY + personH * 0.42f)
+    canvas.drawOval(tempRect, fillPaint)
   }
 
   /**
@@ -487,20 +470,12 @@ internal class RainyStrollRenderer {
     )
     path.close()
 
-    val gradLeft = if (lightDir > 0f) coatShadow else coatHighlight
-    val gradRight = if (lightDir > 0f) coatHighlight else coatShadow
-    fillPaint.shader =
-      LinearGradient(
-        shoulderX - hemHalf,
-        shoulderY,
-        shoulderX + hemHalf,
-        hemY,
-        intArrayOf(gradLeft, coatBase, gradRight),
-        floatArrayOf(0f, 0.55f, 1f),
-        Shader.TileMode.CLAMP,
-      )
+    fillPaint.color = coatBase
     canvas.drawPath(path, fillPaint)
-    fillPaint.shader = null
+
+    // Subtle coat shading band on shadow side (zero-alloc)
+    fillPaint.color = Color.argb(72, Color.red(coatShadow), Color.green(coatShadow), Color.blue(coatShadow))
+    canvas.drawPath(path, fillPaint)
 
     // Coat rim highlight & lapel V-line
     strokePaint.color = Color.argb(125, 255, 236, 198)
@@ -678,17 +653,10 @@ internal class RainyStrollRenderer {
     path.cubicTo(-headR * 0.88f, -headR * 0.55f, -headR * 0.52f, -headR * 1.05f, 0f, -headR * 1.04f)
     path.close()
 
-    fillPaint.shader =
-      RadialGradient(
-        headR * 0.35f * (lightDir * dir),
-        -headR * 0.25f,
-        headR * 1.35f,
-        skinTone,
-        skinShadow,
-        Shader.TileMode.CLAMP,
-      )
+    fillPaint.color = skinTone
     canvas.drawPath(path, fillPaint)
-    fillPaint.shader = null
+    fillPaint.color = Color.argb(70, Color.red(skinShadow), Color.green(skinShadow), Color.blue(skinShadow))
+    canvas.drawCircle(-headR * 0.25f * (lightDir * dir), headR * 0.22f, headR * 0.55f, fillPaint)
 
     // Crisp eye + brow detail so face clearly reads as human!
     fillPaint.color = Color.rgb(34, 30, 38)
@@ -940,67 +908,78 @@ internal class RainyStrollRenderer {
     canvas.drawLine(handX, handY, cx, cy - personH * 0.045f, strokePaint)
 
     val haloR = personH * 0.21f
-    fillPaint.shader =
-      RadialGradient(
-        cx,
-        cy,
-        haloR,
-        Color.argb(145, Color.red(lanternColor), Color.green(lanternColor), Color.blue(lanternColor)),
-        Color.TRANSPARENT,
-        Shader.TileMode.CLAMP,
-      )
+    val lr = Color.red(lanternColor)
+    val lg = Color.green(lanternColor)
+    val lb = Color.blue(lanternColor)
+    fillPaint.color = Color.argb(42, lr, lg, lb)
     canvas.drawCircle(cx, cy, haloR, fillPaint)
-    fillPaint.shader = null
+    fillPaint.color = Color.argb(86, lr, lg, lb)
+    canvas.drawCircle(cx, cy, haloR * 0.52f, fillPaint)
 
     val r = personH * 0.042f
     val h = personH * 0.088f
     val sides = 6
     val yaw = timeSec * 0.9f
     val pitch = 0.25f
+    val cosYaw = cos(yaw)
+    val sinYaw = sin(yaw)
+    val cosPitch = cos(pitch)
+    val sinPitch = sin(pitch)
     val focal = personH * 1.4f
 
-    fun rot(lx: Float, ly: Float, lz: Float): Vec3 {
-      val x1 = lx * cos(yaw) - lz * sin(yaw)
-      val z1 = lx * sin(yaw) + lz * cos(yaw)
-      val y2 = ly * cos(pitch) - z1 * sin(pitch)
-      val z2 = ly * sin(pitch) + z1 * cos(pitch)
-      return Vec3(x1, y2, z2)
-    }
-
-    fun proj(v: Vec3): Pair<Float, Float> {
-      val s = focal / (focal + v.z)
-      return Pair(cx + v.x * s, cy + v.y * s)
-    }
-
-    val topRing = ArrayList<Vec3>(sides)
-    val botRing = ArrayList<Vec3>(sides)
     for (i in 0 until sides) {
       val a = (i.toFloat() / sides) * (2f * PI.toFloat())
-      topRing.add(rot(cos(a) * r, -h * 0.5f, sin(a) * r))
-      botRing.add(rot(cos(a) * r * 0.86f, h * 0.5f, sin(a) * r * 0.86f))
+      val lxTop = cos(a) * r
+      val lzTop = sin(a) * r
+      val x1 = lxTop * cosYaw - lzTop * sinYaw
+      val z1 = lxTop * sinYaw + lzTop * cosYaw
+      val y2 = -h * 0.5f * cosPitch - z1 * sinPitch
+      val z2 = -h * 0.5f * sinPitch + z1 * cosPitch
+      val sTop = focal / (focal + z2)
+      topX[i] = cx + x1 * sTop
+      topY[i] = cy + y2 * sTop
+      topZ[i] = z2
+
+      val lxBot = lxTop * 0.86f
+      val lzBot = lzTop * 0.86f
+      val bx1 = lxBot * cosYaw - lzBot * sinYaw
+      val bz1 = lxBot * sinYaw + lzBot * cosYaw
+      val by2 = h * 0.5f * cosPitch - bz1 * sinPitch
+      val bz2 = h * 0.5f * sinPitch + bz1 * cosPitch
+      val sBot = focal / (focal + bz2)
+      botX[i] = cx + bx1 * sBot
+      botY[i] = cy + by2 * sBot
+      botZ[i] = bz2
     }
 
-    val faces = ArrayList<LanternFace>(sides)
     for (i in 0 until sides) {
       val n = (i + 1) % sides
-      val avgZ = (topRing[i].z + topRing[n].z + botRing[n].z + botRing[i].z) / 4f
-      val glow = (0.72f + (0.3f * (-avgZ / r))).coerceIn(0.45f, 1.25f)
-      faces.add(LanternFace(topRing[i], topRing[n], botRing[n], botRing[i], avgZ, glow))
+      faceOrder[i] = i
+      faceAvgZ[i] = (topZ[i] + topZ[n] + botZ[n] + botZ[i]) * 0.25f
     }
-    faces.sortByDescending { it.avgZ }
+    // Simple insertion sort of 6 face indices (zero object allocation)
+    for (i in 1 until sides) {
+      val keyIdx = faceOrder[i]
+      val keyZ = faceAvgZ[keyIdx]
+      var j = i - 1
+      while (j >= 0 && faceAvgZ[faceOrder[j]] < keyZ) {
+        faceOrder[j + 1] = faceOrder[j]
+        j--
+      }
+      faceOrder[j + 1] = keyIdx
+    }
 
-    for (f in faces) {
-      val (x0, y0) = proj(f.p0)
-      val (x1, y1) = proj(f.p1)
-      val (x2, y2) = proj(f.p2)
-      val (x3, y3) = proj(f.p3)
+    for (k in 0 until sides) {
+      val i = faceOrder[k]
+      val n = (i + 1) % sides
+      val glow = (0.72f + (0.3f * (-faceAvgZ[i] / r))).coerceIn(0.45f, 1.25f)
       path.reset()
-      path.moveTo(x0, y0)
-      path.lineTo(x1, y1)
-      path.lineTo(x2, y2)
-      path.lineTo(x3, y3)
+      path.moveTo(topX[i], topY[i])
+      path.lineTo(topX[n], topY[n])
+      path.lineTo(botX[n], botY[n])
+      path.lineTo(botX[i], botY[i])
       path.close()
-      val c = shadeColor(lanternColor, f.glow)
+      val c = shadeColor(lanternColor, glow)
       fillPaint.color = Color.argb(225, Color.red(c), Color.green(c), Color.blue(c))
       canvas.drawPath(path, fillPaint)
       strokePaint.color = Color.argb(180, 26, 36, 48)

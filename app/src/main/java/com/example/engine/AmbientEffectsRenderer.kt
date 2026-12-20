@@ -31,6 +31,30 @@ internal class AmbientEffectsRenderer {
   private var attractY = -1f
   private var attractTimer = 0f
 
+  private var cachedBgKey = ""
+  private var cachedBgShader: LinearGradient? = null
+  private var cachedOceanKey = ""
+  private var cachedOceanShader: LinearGradient? = null
+
+  private fun getOrBuildBgShader(pal: ColorPalettePreset, width: Float, height: Float, diagonal: Boolean): LinearGradient {
+    val key = "${pal.name}|$width|$height|$diagonal"
+    val existing = cachedBgShader
+    if (existing != null && cachedBgKey == key) return existing
+    val created =
+      LinearGradient(
+        0f,
+        0f,
+        if (diagonal) width * 0.4f else 0f,
+        height,
+        pal.bgTopHex.toInt(),
+        pal.bgBottomHex.toInt(),
+        Shader.TileMode.CLAMP,
+      )
+    cachedBgKey = key
+    cachedBgShader = created
+    return created
+  }
+
   fun ensurePopulated(width: Float, height: Float, density: Float) {
     if (width <= 0f || height <= 0f) return
     val changed = lastW != width || lastH != height || kotlin.math.abs(lastDensity - density) > 0.15f
@@ -109,20 +133,29 @@ internal class AmbientEffectsRenderer {
     val secondary = p.secondaryHex.toInt()
     val accent = p.accentHex.toInt()
 
-    // Deep ocean blue gradient tinted gently with chosen palette
-    val oceanTop = blendColor(Color.rgb(22, 132, 194), secondary, 0.16f)
-    val oceanMid = blendColor(Color.rgb(10, 82, 134), p.primaryHex.toInt(), 0.10f)
-    val oceanBot = Color.rgb(4, 36, 68)
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        0f,
-        0f,
-        height,
-        intArrayOf(oceanTop, oceanMid, oceanBot),
-        floatArrayOf(0f, 0.52f, 1f),
-        Shader.TileMode.CLAMP,
-      )
+    // Deep ocean blue gradient cached per size & palette
+    val oceanKey = "${p.name}|$width|$height"
+    val oceanShader =
+      if (cachedOceanShader != null && cachedOceanKey == oceanKey) {
+        cachedOceanShader!!
+      } else {
+        val oceanTop = blendColor(Color.rgb(22, 132, 194), secondary, 0.16f)
+        val oceanMid = blendColor(Color.rgb(10, 82, 134), p.primaryHex.toInt(), 0.10f)
+        val oceanBot = Color.rgb(4, 36, 68)
+        LinearGradient(
+          0f,
+          0f,
+          0f,
+          height,
+          intArrayOf(oceanTop, oceanMid, oceanBot),
+          floatArrayOf(0f, 0.52f, 1f),
+          Shader.TileMode.CLAMP,
+        ).also {
+          cachedOceanKey = oceanKey
+          cachedOceanShader = it
+        }
+      }
+    fillPaint.shader = oceanShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
 
@@ -188,8 +221,9 @@ internal class AmbientEffectsRenderer {
         timeSec = timeSec,
         crestColor = crestCol,
         strokePaint = strokePaint,
+        fillPaint = fillPaint,
         path = wavePath,
-        perspectiveYScale = 0.66f,
+        perspectiveYScale = 0.68f,
       )
     }
   }
@@ -210,12 +244,13 @@ internal class AmbientEffectsRenderer {
     ripples: List<WaterRipple>,
   ) {
     val pal = config.palette
-    fillPaint.shader =
-      LinearGradient(0f, 0f, width * 0.4f, height, pal.bgTopHex.toInt(), pal.bgBottomHex.toInt(), Shader.TileMode.CLAMP)
+    fillPaint.shader = getOrBuildBgShader(pal, width, height, diagonal = true)
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
 
-    val colors = intArrayOf(pal.primaryHex.toInt(), pal.secondaryHex.toInt(), pal.accentHex.toInt())
+    val c0 = pal.primaryHex.toInt()
+    val c1 = pal.secondaryHex.toInt()
+    val c2 = pal.accentHex.toInt()
     val linkDist = minOf(width, height) * 0.16f
 
     // Constellation links between close particles
@@ -225,34 +260,43 @@ internal class AmbientEffectsRenderer {
       val a = particles[i]
       for (j in i + 1 until count) {
         val b = particles[j]
-        val d = hypot(a.x - b.x, a.y - b.y)
-        if (d < linkDist) {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dSq = dx * dx + dy * dy
+        if (dSq < linkDist * linkDist) {
+          val d = kotlin.math.sqrt(dSq)
           val alpha = ((1f - d / linkDist) * 75f).toInt().coerceIn(0, 90)
-          val c = colors[a.hueSlot]
+          val c = when (a.hueSlot) {
+            0 -> c0
+            1 -> c1
+            else -> c2
+          }
           strokePaint.color = Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
           canvas.drawLine(a.x, a.y, b.x, b.y, strokePaint)
         }
       }
     }
 
-    // Glowing particles
+    // Glowing particles (zero per-frame shader allocations!)
     for (p in particles) {
       val pulse = 0.72f + 0.28f * sin(p.phase)
-      val c = colors[p.hueSlot]
-      val glowR = p.radius * 3.1f
-      fillPaint.shader =
-        RadialGradient(
-          p.x,
-          p.y,
-          glowR,
-          Color.argb((125 * p.baseAlpha * pulse).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c)),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
-      canvas.drawCircle(p.x, p.y, glowR, fillPaint)
-      fillPaint.shader = null
+      val c = when (p.hueSlot) {
+        0 -> c0
+        1 -> c1
+        else -> c2
+      }
+      val r = Color.red(c)
+      val g = Color.green(c)
+      val b = Color.blue(c)
+      val baseA = p.baseAlpha * pulse
 
-      fillPaint.color = Color.argb((220 * p.baseAlpha * pulse).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
+      fillPaint.color = Color.argb((34 * baseA).toInt().coerceIn(0, 255), r, g, b)
+      canvas.drawCircle(p.x, p.y, p.radius * 3.0f, fillPaint)
+
+      fillPaint.color = Color.argb((74 * baseA).toInt().coerceIn(0, 255), r, g, b)
+      canvas.drawCircle(p.x, p.y, p.radius * 1.8f, fillPaint)
+
+      fillPaint.color = Color.argb((225 * baseA).toInt().coerceIn(0, 255), r, g, b)
       canvas.drawCircle(p.x, p.y, p.radius, fillPaint)
     }
 
@@ -261,8 +305,9 @@ internal class AmbientEffectsRenderer {
         canvas = canvas,
         ripple = ripple,
         timeSec = 0f,
-        crestColor = pal.accentHex.toInt(),
+        crestColor = c2,
         strokePaint = strokePaint,
+        fillPaint = fillPaint,
         path = wavePath,
         perspectiveYScale = 0.85f,
       )
@@ -278,32 +323,35 @@ internal class AmbientEffectsRenderer {
     ripples: List<WaterRipple>,
   ) {
     val pal = config.palette
-    fillPaint.shader =
-      LinearGradient(0f, 0f, 0f, height, pal.bgTopHex.toInt(), pal.bgBottomHex.toInt(), Shader.TileMode.CLAMP)
+    fillPaint.shader = getOrBuildBgShader(pal, width, height, diagonal = false)
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
 
     val t = timeSec * config.speed
-    val colors = intArrayOf(pal.primaryHex.toInt(), pal.secondaryHex.toInt(), pal.accentHex.toInt())
+    val c0 = pal.primaryHex.toInt()
+    val c1 = pal.secondaryHex.toInt()
+    val c2 = pal.accentHex.toInt()
     val blobCount = (4 * config.density).toInt().coerceIn(3, 6)
     val baseR = maxOf(width, height) * 0.48f
 
     for (i in 0 until blobCount) {
       val cx = width * (0.25f + 0.5f * (0.5f + 0.5f * sin(t * (0.28f + i * 0.08f) + i * 1.9f)))
       val cy = height * (0.2f + 0.6f * (0.5f + 0.5f * cos(t * (0.22f + i * 0.07f) + i * 1.3f)))
-      val c = colors[i % colors.size]
-      fillPaint.shader =
-        RadialGradient(
-          cx,
-          cy,
-          baseR,
-          Color.argb(125, Color.red(c), Color.green(c), Color.blue(c)),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
+      val c = when (i % 3) {
+        0 -> c0
+        1 -> c1
+        else -> c2
+      }
+      val r = Color.red(c)
+      val g = Color.green(c)
+      val b = Color.blue(c)
+      fillPaint.color = Color.argb(32, r, g, b)
       canvas.drawCircle(cx, cy, baseR, fillPaint)
+      fillPaint.color = Color.argb(46, r, g, b)
+      canvas.drawCircle(cx, cy, baseR * 0.64f, fillPaint)
+      fillPaint.color = Color.argb(56, r, g, b)
+      canvas.drawCircle(cx, cy, baseR * 0.36f, fillPaint)
     }
-    fillPaint.shader = null
 
     // Silk aurora curtains
     val ribbonCount = 3
@@ -317,7 +365,11 @@ internal class AmbientEffectsRenderer {
         val y = baseY + sin(ratio * 5f + t * (0.9f + r * 0.25f) + r) * (height * 0.06f)
         wavePath.lineTo(x, y)
       }
-      val c = colors[r % colors.size]
+      val c = when (r % 3) {
+        0 -> c0
+        1 -> c1
+        else -> c2
+      }
       strokePaint.color = Color.argb(72, Color.red(c), Color.green(c), Color.blue(c))
       strokePaint.strokeWidth = height * 0.032f
       canvas.drawPath(wavePath, strokePaint)
@@ -330,6 +382,7 @@ internal class AmbientEffectsRenderer {
         timeSec = timeSec,
         crestColor = pal.accentHex.toInt(),
         strokePaint = strokePaint,
+        fillPaint = fillPaint,
         path = wavePath,
         perspectiveYScale = 0.85f,
       )

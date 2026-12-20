@@ -104,15 +104,6 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
     activeTab = MainTab.LIVING
   }
 
-  if (showFullscreen) {
-    FullscreenPreviewDialog(
-      config = uiState.config,
-      strings = strings,
-      isScreensaverPreview = fullscreenWithClock,
-      onDismiss = { showFullscreen = false },
-    )
-  }
-
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useNavigationRail = maxWidth >= 640.dp
 
@@ -216,6 +207,7 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
                 onOpenScreensaver = {
                   viewModel.openScreensaverSettings(context, strings.screensaverIntentFallback)
                 },
+                isPreviewActive = !showFullscreen,
               )
             MainTab.AMBIENT ->
               AmbientEffectsScreen(
@@ -230,6 +222,7 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
                 onApplyWallpaper = {
                   viewModel.openLiveWallpaperSetter(context, strings.wallpaperIntentFallback)
                 },
+                isPreviewActive = !showFullscreen,
               )
             MainTab.TOUCH ->
               TouchEffectsScreen(
@@ -242,6 +235,7 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
                   fullscreenWithClock = false
                   showFullscreen = true
                 },
+                isPreviewActive = !showFullscreen,
               )
             MainTab.SETUP ->
               SetupSettingsScreen(
@@ -265,6 +259,15 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
           }
         }
       }
+    }
+
+    if (showFullscreen) {
+      FullscreenPreviewDialog(
+        config = uiState.config,
+        strings = strings,
+        isScreensaverPreview = fullscreenWithClock,
+        onDismiss = { showFullscreen = false },
+      )
     }
   }
 }

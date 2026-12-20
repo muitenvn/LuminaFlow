@@ -45,6 +45,23 @@ internal class LivingWorldRenderer {
   private val skySparkles = mutableListOf<SkySparkle>()
   private val walkers = mutableListOf<WalkerPerson>()
   private val rainyStrollRenderer = RainyStrollRenderer()
+  private val iceSkatingRenderer = IceSkatingRenderer()
+
+  private val finSides = floatArrayOf(-1f, 1f)
+  private val koiWidthProfile = floatArrayOf(0.24f, 0.30f, 0.28f, 0.23f, 0.18f, 0.13f, 0.08f, 0.05f, 0.02f)
+  private val koiEvenPatches = intArrayOf(1, 3, 5)
+  private val koiOddPatches = intArrayOf(0, 2, 4)
+
+  private var cachedPondShader: LinearGradient? = null
+  private var cachedPondW = -1f
+  private var cachedPondH = -1f
+  private var cachedPondPalette: ColorPalettePreset? = null
+
+  private var cachedSkyShader: LinearGradient? = null
+  private var cachedSunShader: RadialGradient? = null
+  private var cachedSkyW = -1f
+  private var cachedSkyH = -1f
+  private var cachedSkyPalette: ColorPalettePreset? = null
 
   private var initializedWidth = 0f
   private var initializedHeight = 0f
@@ -58,6 +75,8 @@ internal class LivingWorldRenderer {
     val needResize = initializedWidth != width || initializedHeight != height
     val needDensity = kotlin.math.abs(lastDensity - density) > 0.15f
     if (!needResize && !needDensity && kois.isNotEmpty()) return
+
+    iceSkatingRenderer.ensurePopulated(width, height, density)
 
     initializedWidth = width
     initializedHeight = height
@@ -217,6 +236,9 @@ internal class LivingWorldRenderer {
         )
       )
     }
+    // Sort depth-layered lists once instead of allocating sorted copies every frame
+    creatures.sortByDescending { it.zDepth }
+    walkers.sortByDescending { it.zDepth }
   }
 
   fun onTap(x: Float, y: Float, style: TouchInteractionStyle) {
@@ -285,6 +307,8 @@ internal class LivingWorldRenderer {
         w.walkPhase += 0.3f
       }
     }
+
+    iceSkatingRenderer.onTap(x, y, style)
   }
 
   fun onDrag(x: Float, y: Float, style: TouchInteractionStyle) {
@@ -310,6 +334,11 @@ internal class LivingWorldRenderer {
         }
       }
     }
+    iceSkatingRenderer.onDrag(x, y, style)
+  }
+
+  fun onPointerUp() {
+    iceSkatingRenderer.onPointerUp()
   }
 
   fun updateKoiPond(
@@ -344,34 +373,34 @@ internal class LivingWorldRenderer {
       koi.y += sin(koi.angle) * koi.speed * dt
       koi.phase += dt * (5.2f + koi.burstTimer * 5.2f) * speedMul
 
-      // Emit occasional organic expanding surface wavelets behind strong tail flicks & bursts
-      koi.wakeTimer -= dt * (1f + koi.burstTimer * 1.9f) * speedMul
+      // Emit gentle surface wavelets spaced cleanly behind swimming koi
+      koi.wakeTimer -= dt * (1f + koi.burstTimer * 1.6f) * speedMul
       if (koi.wakeTimer <= 0f) {
-        koi.wakeTimer = 0.48f
-        if (ripples.size < 46) {
-          val tailX = koi.x - cos(koi.angle) * koi.size * 0.95f
-          val tailY = koi.y - sin(koi.angle) * koi.size * 0.95f
+        koi.wakeTimer = 0.72f
+        if (ripples.size < 34) {
+          val tailX = koi.x - cos(koi.angle) * koi.size * 1.05f
+          val tailY = koi.y - sin(koi.angle) * koi.size * 1.05f
           ripples.add(
             WaterRipple(
               x = tailX,
               y = tailY,
-              radius = koi.size * 0.14f,
-              maxRadius = koi.size * (1.25f + koi.burstTimer * 0.75f),
-              alpha = 0.45f + koi.burstTimer * 0.28f,
-              speed = 58f * speedMul,
-              strokeWidth = 1.8f,
+              radius = koi.size * 0.16f,
+              maxRadius = koi.size * (1.08f + koi.burstTimer * 0.55f),
+              alpha = 0.34f + koi.burstTimer * 0.24f,
+              speed = 52f * speedMul,
+              strokeWidth = 1.6f,
               isSwimWake = true,
             )
           )
         }
         // Rising water bubbles behind swimming koi
-        if (pondBubbles.size < 28 && kotlin.math.abs(sin(koi.phase)) > 0.65f) {
+        if (pondBubbles.size < 24 && kotlin.math.abs(sin(koi.phase)) > 0.70f) {
           pondBubbles.add(
             PondBubble(
               x = koi.x - cos(koi.angle) * koi.size * 0.7f,
               y = koi.y - sin(koi.angle) * koi.size * 0.7f,
-              radius = (koi.size * 0.032f).coerceIn(2f, 5f),
-              vy = -24f - (koi.patternSeed % 3) * 8f,
+              radius = (koi.size * 0.030f).coerceIn(2f, 4.5f),
+              vy = -22f - (koi.patternSeed % 3) * 7f,
               life = 0f,
               maxLife = 1.7f,
               wobblePhase = koi.phase,
@@ -403,76 +432,66 @@ internal class LivingWorldRenderer {
     val secondary = palette.secondaryHex.toInt()
     val accent = palette.accentHex.toInt()
 
-    // 1. Crystal ocean-blue lagoon depth gradient (always authentic blue water, gently tinted by palette)
-    val waterTop = blendColor(Color.rgb(20, 128, 186), secondary, 0.14f)
-    val waterMid = blendColor(Color.rgb(10, 84, 138), palette.primaryHex.toInt(), 0.08f)
-    val waterBed = Color.rgb(5, 38, 72)
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        0f,
-        width * 0.25f,
-        height,
-        intArrayOf(waterTop, waterMid, waterBed),
-        floatArrayOf(0f, 0.54f, 1f),
-        Shader.TileMode.CLAMP,
-      )
+    // 1. Crystal ocean-blue lagoon depth gradient (cached across frames)
+    if (cachedPondShader == null || cachedPondW != width || cachedPondH != height || cachedPondPalette != palette) {
+      val waterTop = blendColor(Color.rgb(22, 134, 194), secondary, 0.14f)
+      val waterMid = blendColor(Color.rgb(10, 84, 140), palette.primaryHex.toInt(), 0.08f)
+      val waterBed = Color.rgb(5, 36, 68)
+      cachedPondShader =
+        LinearGradient(
+          0f,
+          0f,
+          width * 0.25f,
+          height,
+          intArrayOf(waterTop, waterMid, waterBed),
+          floatArrayOf(0f, 0.54f, 1f),
+          Shader.TileMode.CLAMP,
+        )
+      cachedPondW = width
+      cachedPondH = height
+      cachedPondPalette = palette
+    }
+    fillPaint.shader = cachedPondShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
 
-    // 2. Submerged riverbed pebbles bathed in ocean blue water
+    // 2. Submerged riverbed pebbles (zero per-frame shader allocations!)
     for (p in pebbles) {
       canvas.save()
       canvas.translate(p.x, p.y)
       canvas.rotate(p.rotation)
-      fillPaint.color = Color.argb(95, 2, 16, 36)
-      canvas.drawOval(RectF(-p.rx + 3f, -p.ry + 4f, p.rx + 3f, p.ry + 4f), fillPaint)
-      val stoneTone = 24 + p.shade
-      fillPaint.color = Color.argb(165, stoneTone, stoneTone + 36, stoneTone + 64)
+      fillPaint.color = Color.argb(54, 2, 16, 36)
+      canvas.drawOval(RectF(-p.rx * 1.08f + 3f, -p.ry * 1.08f + 5f, p.rx * 1.08f + 3f, p.ry * 1.08f + 5f), fillPaint)
+      val tone = 14 + (p.shade / 2)
+      fillPaint.color = Color.argb(165, tone, tone + 28, tone + 52)
       canvas.drawOval(RectF(-p.rx, -p.ry, p.rx, p.ry), fillPaint)
-      fillPaint.color = Color.argb(58, 145, 224, 255)
-      canvas.drawOval(RectF(-p.rx * 0.65f, -p.ry * 0.65f, p.rx * 0.25f, p.ry * 0.15f), fillPaint)
+      fillPaint.color = Color.argb(72, tone + 20, tone + 56, tone + 84)
+      canvas.drawOval(RectF(-p.rx * 0.72f, -p.ry * 0.72f, p.rx * 0.35f, p.ry * 0.25f), fillPaint)
       canvas.restore()
     }
 
-    // 3. Wavy underwater caustic refraction web on the ocean-blue pond floor
-    strokePaint.strokeWidth = 2.4f
-    val causticRows = 5
-    for (r in 0..causticRows) {
-      val baseY = height * (r / causticRows.toFloat())
+    // 3. Soft sunlit underwater caustic glow pools & diagonal sunbeams (zero shader allocations)
+    fillPaint.color = Color.argb(16, 175, 238, 255)
+    for (beam in 0..2) {
+      val bx = width * (0.14f + beam * 0.34f) + sin(timeSec * 0.25f + beam) * 26f
       tempPath.reset()
-      tempPath.moveTo(0f, baseY)
-      val segs = 16
-      for (s in 1..segs) {
-        val t = s / segs.toFloat()
-        val x = t * width
-        val y =
-          baseY +
-            sin(t * 9f + timeSec * 1.1f + r * 1.3f) * (height * 0.025f) +
-            cos(t * 5f - timeSec * 0.8f + r) * (height * 0.015f)
-        tempPath.lineTo(x, y)
-      }
-      strokePaint.color = Color.argb(34, 175, 238, 255)
-      canvas.drawPath(tempPath, strokePaint)
+      tempPath.moveTo(bx - width * 0.10f, 0f)
+      tempPath.lineTo(bx + width * 0.10f, 0f)
+      tempPath.lineTo(bx + width * 0.30f, height)
+      tempPath.lineTo(bx - width * 0.02f, height)
+      tempPath.close()
+      canvas.drawPath(tempPath, fillPaint)
     }
 
-    // Sunlit turquoise underwater light pools
-    for (i in 0..3) {
-      val cx = width * (0.20f + 0.21f * i) + sin(timeSec * 0.35f + i) * 42f
-      val cy = height * (0.24f + (i % 2) * 0.44f) + cos(timeSec * 0.28f + i * 1.4f) * 32f
-      val r = minOf(width, height) * 0.38f
-      fillPaint.shader =
-        RadialGradient(
-          cx,
-          cy,
-          r,
-          Color.argb(52, 86, 208, 245),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
+    for (i in 0..4) {
+      val cx = width * (0.16f + 0.19f * i) + sin(timeSec * 0.35f + i * 1.2f) * 42f
+      val cy = height * (0.20f + (i % 3) * 0.28f) + cos(timeSec * 0.28f + i * 1.4f) * 32f
+      val r = minOf(width, height) * (0.28f + (i % 2) * 0.08f)
+      fillPaint.color = Color.argb(16, 88, 206, 246)
       canvas.drawCircle(cx, cy, r, fillPaint)
+      fillPaint.color = Color.argb(20, 128, 228, 255)
+      canvas.drawCircle(cx, cy, r * 0.56f, fillPaint)
     }
-    fillPaint.shader = null
 
     // 4. Koi shadows on riverbed, then Koi bodies swimming inside the blue water
     for (koi in kois) {
@@ -484,37 +503,20 @@ internal class LivingWorldRenderer {
 
     // 5. Rising oxygen bubbles
     for (b in pondBubbles) {
-      val alpha = ((1f - b.life / b.maxLife) * 185).toInt().coerceIn(0, 200)
+      val alpha = ((1f - b.life / b.maxLife) * 165).toInt().coerceIn(0, 185)
       strokePaint.color = Color.argb(alpha, 205, 244, 255)
-      strokePaint.strokeWidth = 1.4f
+      strokePaint.strokeWidth = 1.3f
       canvas.drawCircle(b.x, b.y, b.radius, strokePaint)
       fillPaint.color = Color.argb((alpha * 0.65f).toInt(), 240, 252, 255)
       canvas.drawCircle(b.x - b.radius * 0.3f, b.y - b.radius * 0.3f, b.radius * 0.28f, fillPaint)
     }
 
-    // 6. Continuous V-shaped Kelvin bow wakes + sinuous tail wavelets on the water surface
+    // 6. Subtle hydrodynamic bow & tail glints on the water surface
     for (koi in kois) {
       WaterSurfaceDrawer.drawKoiSwimWake(canvas, koi, timeSec, strokePaint, tempPath)
     }
 
-    // 7. Translucent ocean surface glint bands ABOVE the fish
-    for (s in 0..3) {
-      val bandY = height * (0.16f + s * 0.23f) + sin(timeSec * 0.45f + s) * 16f
-      fillPaint.shader =
-        LinearGradient(
-          0f,
-          bandY - 24f,
-          width,
-          bandY + 24f,
-          intArrayOf(Color.TRANSPARENT, Color.argb(30, 190, 240, 255), Color.TRANSPARENT),
-          floatArrayOf(0f, 0.5f, 1f),
-          Shader.TileMode.CLAMP,
-        )
-      canvas.drawRect(0f, bandY - 24f, width, bandY + 24f, fillPaint)
-    }
-    fillPaint.shader = null
-
-    // 8. Organic undulating water surface ripples (from koi flicks & user touch/swipe)
+    // 7. Organic liquid water surface ripples (from koi flicks & user touch/swipe)
     val rippleCrest = blendColor(Color.rgb(198, 245, 255), accent, 0.25f)
     for (ripple in ripples) {
       WaterSurfaceDrawer.drawOrganicWaterRipple(
@@ -523,46 +525,82 @@ internal class LivingWorldRenderer {
         timeSec = timeSec,
         crestColor = rippleCrest,
         strokePaint = strokePaint,
+        fillPaint = fillPaint,
         path = tempPath,
-        perspectiveYScale = 0.80f,
+        perspectiveYScale = 0.88f,
       )
     }
 
-    // 9. Floating lily pads & lotus blossoms on top of the water surface
+    // 8. Lush floating lily pads & layered lotus blossoms on top of the water surface
     for (pad in lilyPads) {
       val px = pad.x + sin(pad.driftPhase) * 10f
       val py = pad.y + cos(pad.driftPhase * 0.8f) * 8f
 
-      fillPaint.color = Color.argb(68, 2, 22, 42)
-      canvas.drawCircle(px + 7f, py + 11f, pad.radius, fillPaint)
+      // Soft water contact shadow (zero-alloc)
+      fillPaint.color = Color.argb(48, 2, 18, 36)
+      canvas.drawCircle(px + 6f, py + 10f, pad.radius * 1.03f, fillPaint)
 
-      fillPaint.color = Color.argb(232, 32, 128, 86)
+      // Sunlit emerald lily pad
+      fillPaint.color = Color.argb(238, 26, 114, 74)
       val oval = RectF(px - pad.radius, py - pad.radius, px + pad.radius, py + pad.radius)
       canvas.drawArc(oval, pad.rotation + 18f, 324f, true, fillPaint)
 
-      strokePaint.color = Color.argb(105, 165, 242, 196)
-      strokePaint.strokeWidth = 2f
-      for (v in 0..4) {
-        val a = Math.toRadians((pad.rotation + 48f + v * 62f).toDouble()).toFloat()
-        canvas.drawLine(px, py, px + cos(a) * pad.radius * 0.78f, py + sin(a) * pad.radius * 0.78f, strokePaint)
+      fillPaint.color = Color.argb(85, 76, 186, 122)
+      val innerOval = RectF(px - pad.radius * 0.82f, py - pad.radius * 0.82f, px + pad.radius * 0.58f, py + pad.radius * 0.58f)
+      canvas.drawArc(innerOval, pad.rotation + 22f, 316f, true, fillPaint)
+
+      // Subtle rim highlight
+      strokePaint.color = Color.argb(80, 178, 244, 198)
+      strokePaint.strokeWidth = 1.6f
+      canvas.drawArc(oval, pad.rotation + 22f, 316f, false, strokePaint)
+
+      // Delicate curved organic leaf veins
+      strokePaint.color = Color.argb(72, 148, 228, 178)
+      strokePaint.strokeWidth = 1.5f
+      for (v in 0..5) {
+        val a = Math.toRadians((pad.rotation + 45f + v * 52f).toDouble()).toFloat()
+        val endX = px + cos(a) * pad.radius * 0.78f
+        val endY = py + sin(a) * pad.radius * 0.78f
+        val ctrlX = px + cos(a + 0.14f) * pad.radius * 0.44f
+        val ctrlY = py + sin(a + 0.14f) * pad.radius * 0.44f
+        tempPath.reset()
+        tempPath.moveTo(px, py)
+        tempPath.quadTo(ctrlX, ctrlY, endX, endY)
+        canvas.drawPath(tempPath, strokePaint)
       }
 
       if (pad.hasFlower) {
-        val fx = px + pad.radius * 0.25f
-        val fy = py - pad.radius * 0.15f
-        val petalColor =
+        val fx = px + pad.radius * 0.24f
+        val fy = py - pad.radius * 0.14f
+        val outerPetal =
           when (pad.flowerHue) {
-            0 -> Color.rgb(255, 186, 208)
-            1 -> Color.rgb(248, 252, 249)
-            else -> Color.rgb(255, 218, 160)
+            0 -> Color.rgb(248, 152, 186)
+            1 -> Color.rgb(232, 244, 242)
+            else -> Color.rgb(252, 196, 128)
           }
-        val petalLen = pad.radius * 0.42f
+        val innerPetal =
+          when (pad.flowerHue) {
+            0 -> Color.rgb(255, 210, 228)
+            1 -> Color.rgb(252, 255, 253)
+            else -> Color.rgb(255, 232, 192)
+          }
+        val petalLen = pad.radius * 0.44f
+        // Outer ring petals
         for (p in 0..7) {
           canvas.save()
           canvas.translate(fx, fy)
           canvas.rotate(p * 45f + sin(pad.driftPhase) * 4f)
-          fillPaint.color = petalColor
+          fillPaint.color = outerPetal
           canvas.drawOval(RectF(-petalLen * 0.28f, -petalLen, petalLen * 0.28f, 0f), fillPaint)
+          canvas.restore()
+        }
+        // Inner offset ring petals
+        for (p in 0..5) {
+          canvas.save()
+          canvas.translate(fx, fy)
+          canvas.rotate(p * 60f + 22f + sin(pad.driftPhase) * 4f)
+          fillPaint.color = innerPetal
+          canvas.drawOval(RectF(-petalLen * 0.22f, -petalLen * 0.72f, petalLen * 0.22f, 0f), fillPaint)
           canvas.restore()
         }
         fillPaint.color = Color.rgb(255, 212, 76)
@@ -580,8 +618,6 @@ internal class LivingWorldRenderer {
     spineY[0] = koi.y + shadowOffset
     val currAngle = koi.angle + PI.toFloat()
 
-    val widthProfile = floatArrayOf(0.24f, 0.30f, 0.28f, 0.23f, 0.18f, 0.13f, 0.08f, 0.05f, 0.02f)
-
     for (i in 1 until segCount) {
       val wave = sin(koi.phase - i * 0.58f) * (0.14f + i * 0.055f)
       val segAngle = currAngle + wave
@@ -594,7 +630,7 @@ internal class LivingWorldRenderer {
         if (i == 0) koi.angle
         else atan2(spineY[i - 1] - spineY[i], spineX[i - 1] - spineX[i])
       val perp = tangent + (PI.toFloat() / 2f)
-      val halfW = koi.size * widthProfile[i]
+      val halfW = koi.size * koiWidthProfile[i]
       leftX[i] = spineX[i] + cos(perp) * halfW
       leftY[i] = spineY[i] + sin(perp) * halfW
       rightX[i] = spineX[i] - cos(perp) * halfW
@@ -605,26 +641,26 @@ internal class LivingWorldRenderer {
     val finWave = sin(koi.phase) * 0.28f
     fillPaint.color =
       if (isShadow) {
-        Color.argb(58, 2, 16, 36)
+        Color.argb(46, 2, 16, 36)
       } else {
-        Color.argb(185, Color.red(koi.secondaryColor), Color.green(koi.secondaryColor), Color.blue(koi.secondaryColor))
+        Color.argb(140, Color.red(koi.secondaryColor), Color.green(koi.secondaryColor), Color.blue(koi.secondaryColor))
       }
 
-    for (side in listOf(-1f, 1f)) {
+    for (side in finSides) {
       val fx = spineX[2]
       val fy = spineY[2]
       val fa = finAngleBase + side * (1.85f + finWave * side)
       tempPath.reset()
       tempPath.moveTo(fx, fy)
       tempPath.quadTo(
-        fx + cos(fa - side * 0.35f) * koi.size * 0.38f,
-        fy + sin(fa - side * 0.35f) * koi.size * 0.38f,
-        fx + cos(fa) * koi.size * 0.42f,
-        fy + sin(fa) * koi.size * 0.42f,
+        fx + cos(fa - side * 0.40f) * koi.size * 0.34f,
+        fy + sin(fa - side * 0.40f) * koi.size * 0.34f,
+        fx + cos(fa) * koi.size * 0.38f,
+        fy + sin(fa) * koi.size * 0.38f,
       )
       tempPath.quadTo(
-        fx + cos(fa + side * 0.35f) * koi.size * 0.22f,
-        fy + sin(fa + side * 0.35f) * koi.size * 0.22f,
+        fx + cos(fa + side * 0.42f) * koi.size * 0.20f,
+        fy + sin(fa + side * 0.42f) * koi.size * 0.20f,
         fx,
         fy,
       )
@@ -657,26 +693,28 @@ internal class LivingWorldRenderer {
     )
     canvas.drawPath(tempPath, fillPaint)
 
+    // Smooth rounded Koi snout + curved body contour (no sharp corner tip!)
     tempPath.reset()
     val headTipX = spineX[0] + cos(koi.angle) * koi.size * 0.16f
     val headTipY = spineY[0] + sin(koi.angle) * koi.size * 0.16f
-    tempPath.moveTo(headTipX, headTipY)
-    for (i in 0 until segCount) {
+    tempPath.moveTo(leftX[0], leftY[0])
+    for (i in 1 until segCount) {
       tempPath.lineTo(leftX[i], leftY[i])
     }
     for (i in segCount - 1 downTo 0) {
       tempPath.lineTo(rightX[i], rightY[i])
     }
+    tempPath.quadTo(headTipX, headTipY, leftX[0], leftY[0])
     tempPath.close()
 
-    fillPaint.color = if (isShadow) Color.argb(62, 2, 16, 36) else koi.secondaryColor
+    fillPaint.color = if (isShadow) Color.argb(56, 2, 16, 36) else koi.secondaryColor
     canvas.drawPath(tempPath, fillPaint)
 
     if (!isShadow) {
       fillPaint.color = koi.primaryColor
-      val patchIndices = if (koi.patternSeed % 2 == 0) intArrayOf(1, 3, 5) else intArrayOf(0, 2, 4)
+      val patchIndices = if (koi.patternSeed % 2 == 0) koiEvenPatches else koiOddPatches
       for (idx in patchIndices) {
-        val r = koi.size * widthProfile[idx] * 0.85f
+        val r = koi.size * koiWidthProfile[idx] * 0.85f
         canvas.drawCircle(spineX[idx], spineY[idx], r, fillPaint)
       }
 
@@ -762,46 +800,63 @@ internal class LivingWorldRenderer {
     val secondary = palette.secondaryHex.toInt()
     val accent = palette.accentHex.toInt()
 
-    // 1. Vibrant bright atmospheric sky (NEVER pitch black!)
-    val (skyTop, skyMid, skyHorizon) =
-      when (palette) {
-        ColorPalettePreset.SUNSET_AMBER ->
-          Triple(Color.rgb(28, 76, 148), Color.rgb(88, 152, 212), Color.rgb(245, 202, 160))
-        ColorPalettePreset.TWILIGHT_SAKURA ->
-          Triple(Color.rgb(34, 66, 142), Color.rgb(92, 134, 214), Color.rgb(232, 188, 218))
-        else ->
-          Triple(Color.rgb(20, 102, 198), Color.rgb(68, 172, 242), Color.rgb(198, 240, 255))
-      }
-    fillPaint.shader =
-      LinearGradient(
-        0f,
-        0f,
-        0f,
-        height * 0.85f,
-        intArrayOf(skyTop, skyMid, skyHorizon),
-        floatArrayOf(0f, 0.52f, 1f),
-        Shader.TileMode.CLAMP,
-      )
-    canvas.drawRect(0f, 0f, width, height, fillPaint)
-    fillPaint.shader = null
-
-    // 2. Warm sunlit orb + soft atmospheric glow
+    // 1. Vibrant bright atmospheric sky (cached across frames)
     val orbX = width * 0.76f
     val orbY = height * 0.19f
     val orbR = minOf(width, height) * 0.15f
-    fillPaint.shader =
-      RadialGradient(
-        orbX,
-        orbY,
-        orbR * 2.8f,
-        intArrayOf(
-          Color.argb(180, 255, 248, 214),
-          Color.argb(72, 255, 232, 180),
-          Color.TRANSPARENT,
-        ),
-        floatArrayOf(0f, 0.45f, 1f),
-        Shader.TileMode.CLAMP,
-      )
+    if (cachedSkyShader == null || cachedSunShader == null || cachedSkyW != width || cachedSkyH != height || cachedSkyPalette != palette) {
+      val skyTop: Int
+      val skyMid: Int
+      val skyHorizon: Int
+      when (palette) {
+        ColorPalettePreset.SUNSET_AMBER -> {
+          skyTop = Color.rgb(28, 76, 148)
+          skyMid = Color.rgb(88, 152, 212)
+          skyHorizon = Color.rgb(245, 202, 160)
+        }
+        ColorPalettePreset.TWILIGHT_SAKURA -> {
+          skyTop = Color.rgb(34, 66, 142)
+          skyMid = Color.rgb(92, 134, 214)
+          skyHorizon = Color.rgb(232, 188, 218)
+        }
+        else -> {
+          skyTop = Color.rgb(20, 102, 198)
+          skyMid = Color.rgb(68, 172, 242)
+          skyHorizon = Color.rgb(198, 240, 255)
+        }
+      }
+      cachedSkyShader =
+        LinearGradient(
+          0f,
+          0f,
+          0f,
+          height * 0.85f,
+          intArrayOf(skyTop, skyMid, skyHorizon),
+          floatArrayOf(0f, 0.52f, 1f),
+          Shader.TileMode.CLAMP,
+        )
+      cachedSunShader =
+        RadialGradient(
+          orbX,
+          orbY,
+          orbR * 2.8f,
+          intArrayOf(
+            Color.argb(180, 255, 248, 214),
+            Color.argb(72, 255, 232, 180),
+            Color.TRANSPARENT,
+          ),
+          floatArrayOf(0f, 0.45f, 1f),
+          Shader.TileMode.CLAMP,
+        )
+      cachedSkyW = width
+      cachedSkyH = height
+      cachedSkyPalette = palette
+    }
+    fillPaint.shader = cachedSkyShader
+    canvas.drawRect(0f, 0f, width, height, fillPaint)
+
+    // 2. Warm sunlit orb + soft atmospheric glow
+    fillPaint.shader = cachedSunShader
     canvas.drawCircle(orbX, orbY, orbR * 2.8f, fillPaint)
     fillPaint.shader = null
     fillPaint.color = Color.argb(242, 255, 250, 224)
@@ -847,12 +902,13 @@ internal class LivingWorldRenderer {
         timeSec = timeSec,
         crestColor = Color.rgb(228, 248, 255),
         strokePaint = strokePaint,
+        fillPaint = fillPaint,
         path = tempPath,
         perspectiveYScale = 0.72f,
       )
     }
 
-    // 5. Depth-sorted Sculpted Butterflies & Feathered Soaring Birds (far -> near)
+    // 5. Depth-sorted Sculpted Butterflies & Feathered Soaring Birds (pre-sorted in ensurePopulated)
     val butterflyColors =
       intArrayOf(
         Color.rgb(255, 166, 92),
@@ -860,8 +916,7 @@ internal class LivingWorldRenderer {
         Color.rgb(255, 142, 188),
         Color.rgb(138, 246, 186),
       )
-    val sortedCreatures = creatures.sortedByDescending { it.zDepth }
-    for (c in sortedCreatures) {
+    for (c in creatures) {
       val depthAlpha = (248 - (c.zDepth - 0.78f) * 80f).toInt().coerceIn(145, 248)
       if (c.isButterfly) {
         val wingColor = butterflyColors[c.colorIndex % butterflyColors.size]
@@ -939,7 +994,7 @@ internal class LivingWorldRenderer {
     fillPaint.color = Color.argb(alpha, 16, 24, 34)
     canvas.drawCircle(s * 0.46f, -s * 0.05f, (s * 0.042f).coerceAtLeast(1.4f), fillPaint)
 
-    // Front (near) sculpted feathered wing with wrist bend & notched primaries
+    // Front (near) sculpted feathered wing with wrist bend & notched primaries (zero shader allocs)
     val nearWingLift = flap * s * 1.12f
     val wristX = s * 0.04f
     val wristY = -s * 0.42f + nearWingLift * 0.48f
@@ -952,22 +1007,21 @@ internal class LivingWorldRenderer {
     tempPath.lineTo(tipX + s * 0.08f, tipY + s * 0.24f)
     tempPath.quadTo(wristX - s * 0.26f, wristY + s * 0.30f, -s * 0.22f, s * 0.06f)
     tempPath.close()
-    fillPaint.shader =
-      LinearGradient(
-        wristX,
-        wristY,
-        tipX,
-        tipY + s * 0.2f,
-        Color.argb(alpha, 56, 86, 128),
-        Color.argb(alpha, 232, 242, 252),
-        Shader.TileMode.CLAMP,
-      )
+    fillPaint.color = Color.argb(alpha, 198, 218, 240)
     canvas.drawPath(tempPath, fillPaint)
-    fillPaint.shader = null
+
+    // Upper wing covert feather accent
+    tempPath.reset()
+    tempPath.moveTo(s * 0.16f, -s * 0.02f)
+    tempPath.quadTo(wristX + s * 0.20f, wristY - s * 0.18f, tipX * 0.62f, tipY * 0.62f)
+    tempPath.quadTo(wristX - s * 0.10f, wristY + s * 0.12f, -s * 0.16f, s * 0.02f)
+    tempPath.close()
+    fillPaint.color = Color.argb(alpha, 56, 86, 128)
+    canvas.drawPath(tempPath, fillPaint)
 
     strokePaint.color = Color.argb((alpha * 0.55f).toInt(), 255, 255, 255)
     strokePaint.strokeWidth = (s * 0.045f).coerceAtLeast(1.1f)
-    canvas.drawPath(tempPath, strokePaint)
+    canvas.drawLine(s * 0.12f, -s * 0.04f, tipX, tipY, strokePaint)
 
     canvas.restore()
   }
@@ -1157,6 +1211,25 @@ internal class LivingWorldRenderer {
       ripples = ripples,
       walkers = walkers,
     )
+  }
+
+  fun updateIceSkating(
+    dt: Float,
+    width: Float,
+    height: Float,
+    config: WallpaperConfig,
+  ) {
+    iceSkatingRenderer.update(dt, width, height, config)
+  }
+
+  fun drawIceSkating(
+    canvas: Canvas,
+    width: Float,
+    height: Float,
+    timeSec: Float,
+    palette: ColorPalettePreset,
+  ) {
+    iceSkatingRenderer.draw(canvas, width, height, timeSec, palette)
   }
 
   private fun lerpAngle(current: Float, target: Float, t: Float): Float {

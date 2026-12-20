@@ -23,6 +23,7 @@ data class AppStrings(
   val setupHeader: String,
   val setupSubtitle: String,
   val tapPreviewHint: String,
+  val previewPausedHint: String,
   val fullscreenPreview: String,
   val closeFullscreen: String,
   val applyLiveWallpaper: String,
@@ -45,6 +46,7 @@ data class AppStrings(
       SceneType.KOI_POND -> if (isEn) "Koi Pond" else "Hồ Cá Koi"
       SceneType.SKY_FLOCK -> if (isEn) "Sky Flock & Butterflies" else "Đàn Chim & Bướm"
       SceneType.EVENING_STROLL -> if (isEn) "Evening Promenade" else "Phố Đêm & Dạo Bước"
+      SceneType.ICE_SKATING -> if (isEn) "Winter Ice Skating" else "Sân Trượt Băng Mùa Đông"
       SceneType.WATER_RIPPLE -> if (isEn) "Water Ripples" else "Sóng Nước Tương Tác"
       SceneType.PARTICLE_FIELD -> if (isEn) "Luminous Particles" else "Hạt Sáng Tương Tác"
       SceneType.AURORA_GRADIENT -> if (isEn) "Aurora Gradient" else "Gradient Cực Quang"
@@ -61,6 +63,9 @@ data class AppStrings(
       SceneType.EVENING_STROLL ->
         if (isEn) "Detailed 2.5D coat walkers holding 3D rotating lanterns on wet stone"
         else "Người dạo phố 2.5D áo khoác chi tiết, đèn lồng xoay 3D & phản chiếu mặt đường"
+      SceneType.ICE_SKATING ->
+        if (isEn) "Frosted crystal ice, cozy skaters with fluttering scarves & carved trails"
+        else "Băng tuyết pha lê, người trượt băng tí hon quàng khăn bay & vệt dao trượt"
       SceneType.WATER_RIPPLE ->
         if (isEn) "Layered ocean waves with responsive touch ripple physics"
         else "Sóng đa tầng chuyển động mượt và vòng sóng vật lý khi chạm"
@@ -133,6 +138,7 @@ fun stringsFor(languageCode: String): AppStrings {
       setupHeader = "Wallpaper & Screensaver",
       setupSubtitle = "Apply as interactive Home/Lock wallpaper or Android Screensaver",
       tapPreviewHint = "Tap or swipe canvas to try the active gesture magic",
+      previewPausedHint = "Auto-paused while idle • Tap to resume",
       fullscreenPreview = "Fullscreen",
       closeFullscreen = "Close",
       applyLiveWallpaper = "Set as Live Wallpaper",
@@ -172,6 +178,7 @@ fun stringsFor(languageCode: String): AppStrings {
       setupHeader = "Hình Nền & Màn Hình Chờ",
       setupSubtitle = "Áp dụng làm hình nền động hoặc màn hình chờ tương tác của Android",
       tapPreviewHint = "Chạm hoặc vuốt trực tiếp để thử hiệu ứng tương tác",
+      previewPausedHint = "Tạm dừng giảm lag • Chạm để chạy tiếp",
       fullscreenPreview = "Toàn màn hình",
       closeFullscreen = "Đóng",
       applyLiveWallpaper = "Đặt làm Hình nền động",

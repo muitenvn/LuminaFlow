@@ -10,6 +10,7 @@ enum class SceneType(val mode: WallpaperMode) {
   KOI_POND(WallpaperMode.LIVING_WORLD),
   SKY_FLOCK(WallpaperMode.LIVING_WORLD),
   EVENING_STROLL(WallpaperMode.LIVING_WORLD),
+  ICE_SKATING(WallpaperMode.LIVING_WORLD),
 
   // Mode 1 (Ambient Flow)
   WATER_RIPPLE(WallpaperMode.AMBIENT_FLOW),

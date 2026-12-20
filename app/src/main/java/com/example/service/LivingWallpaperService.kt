@@ -29,7 +29,9 @@ class LivingWallpaperService : WallpaperService() {
     private var visible = false
     private var surfaceReady = false
     private var lastFrameNanos = 0L
+    private var lastChoreographerNanos = 0L
     private var choreographerPosted = false
+    private val minFrameIntervalNs = 15_000_000L
 
     override fun onCreate(surfaceHolder: SurfaceHolder) {
       super.onCreate(surfaceHolder)
@@ -98,6 +100,7 @@ class LivingWallpaperService : WallpaperService() {
     private fun startLoop() {
       if (choreographerPosted) return
       lastFrameNanos = 0L
+      lastChoreographerNanos = 0L
       choreographerPosted = true
       Choreographer.getInstance().postFrameCallback(this)
     }
@@ -113,11 +116,19 @@ class LivingWallpaperService : WallpaperService() {
         choreographerPosted = false
         return
       }
+      if (lastChoreographerNanos != 0L && (frameTimeNanos - lastChoreographerNanos) < minFrameIntervalNs) {
+        if (choreographerPosted) {
+          Choreographer.getInstance().postFrameCallback(this)
+        }
+        return
+      }
+      lastChoreographerNanos = frameTimeNanos
+
       val dt =
         if (lastFrameNanos == 0L) {
           0.016f
         } else {
-          ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
+          ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.004f, 0.05f)
         }
       lastFrameNanos = frameTimeNanos
 

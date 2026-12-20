@@ -4,8 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.Typeface
 import com.example.model.ColorPalettePreset
 import com.example.model.SceneType
@@ -153,6 +151,7 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
 
   fun onPointerUp() {
     pointerHoldTimer = 0f
+    livingRenderer.onPointerUp()
   }
 
   fun renderFrame(
@@ -193,6 +192,10 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
         livingRenderer.updateEveningStroll(dt, width, height, config, ripples)
         livingRenderer.drawEveningStroll(canvas, width, height, timeSec, config.palette, ripples)
       }
+      SceneType.ICE_SKATING -> {
+        livingRenderer.updateIceSkating(dt, width, height, config)
+        livingRenderer.drawIceSkating(canvas, width, height, timeSec, config.palette)
+      }
       SceneType.WATER_RIPPLE -> {
         ambientRenderer.drawWaterRipple(canvas, width, height, timeSec, config, ripples)
       }
@@ -206,12 +209,20 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     }
 
     // Draw interactive touch/swipe magic above the scene
-    drawInteractiveMagic(canvas, config.palette, config.touchStyle)
+    if (config.scene != SceneType.ICE_SKATING) {
+      drawInteractiveMagic(canvas, config.palette, config.touchStyle)
+    }
 
     canvas.restore()
 
     if (isScreensaverMode && config.showClockInScreensaver) {
-      drawScreensaverClock(canvas, width, height, config.languageCode)
+      drawScreensaverClock(
+        canvas = canvas,
+        width = width,
+        height = height,
+        languageCode = config.languageCode,
+        isLightScene = config.scene == SceneType.ICE_SKATING,
+      )
     }
   }
 
@@ -405,91 +416,81 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
       }
     }
 
-    // 2. Active Magnetic Attractor Pulse (when holding/dragging in STARDUST_ATTRACTOR)
+    // 2. Active Magnetic Attractor Pulse (zero shader allocations)
     if (style == TouchInteractionStyle.STARDUST_ATTRACTOR && pointerHoldTimer > 0f && activePointerX >= 0f) {
       val pulseAlpha = (pointerHoldTimer / 0.65f).coerceIn(0f, 1f)
       val c = colors[1]
+      val r = Color.red(c)
+      val g = Color.green(c)
+      val b = Color.blue(c)
       val haloR = 68f + sin(timeSec * 8f) * 10f
-      uiFillPaint.shader =
-        RadialGradient(
-          activePointerX,
-          activePointerY,
-          haloR,
-          Color.argb((110 * pulseAlpha).toInt(), Color.red(c), Color.green(c), Color.blue(c)),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
+      uiFillPaint.color = Color.argb((42 * pulseAlpha).toInt(), r, g, b)
       canvas.drawCircle(activePointerX, activePointerY, haloR, uiFillPaint)
-      uiFillPaint.shader = null
+      uiFillPaint.color = Color.argb((84 * pulseAlpha).toInt(), r, g, b)
+      canvas.drawCircle(activePointerX, activePointerY, haloR * 0.52f, uiFillPaint)
 
       uiStrokePaint.color = Color.argb((180 * pulseAlpha).toInt(), 230, 255, 248)
       uiStrokePaint.strokeWidth = 2.2f
       canvas.drawCircle(activePointerX, activePointerY, 22f + sin(timeSec * 9f) * 5f, uiStrokePaint)
     }
 
-    // 3. Touch Burst Sparks / Stardust
+    // 3. Touch Burst Sparks / Stardust (zero shader allocations per frame)
     for (s in burstSparks) {
       val lifeRatio = (1f - s.age / s.maxAge).coerceIn(0f, 1f)
       val c = colors[s.hueSlot]
-      val glowR = s.radius * 2.8f
-      uiFillPaint.shader =
-        RadialGradient(
-          s.x,
-          s.y,
-          glowR,
-          Color.argb((130 * lifeRatio).toInt(), Color.red(c), Color.green(c), Color.blue(c)),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
-      canvas.drawCircle(s.x, s.y, glowR, uiFillPaint)
-      uiFillPaint.shader = null
-
+      val r = Color.red(c)
+      val g = Color.green(c)
+      val b = Color.blue(c)
+      uiFillPaint.color = Color.argb((48 * lifeRatio).toInt(), r, g, b)
+      canvas.drawCircle(s.x, s.y, s.radius * 2.6f, uiFillPaint)
       uiFillPaint.color = Color.argb((235 * lifeRatio).toInt(), 245, 255, 250)
       canvas.drawCircle(s.x, s.y, s.radius * lifeRatio, uiFillPaint)
     }
 
-    // 4. Floating Lanterns / Large Glowing Fireflies
+    // 4. Floating Lanterns / Large Glowing Fireflies (zero shader allocations per frame)
     for (l in lanterns) {
       val fadeIn = (l.age / 0.25f).coerceIn(0f, 1f)
       val fadeOut = ((l.maxAge - l.age) / 0.8f).coerceIn(0f, 1f)
       val alpha = minOf(fadeIn, fadeOut)
       val c = colors[l.hueSlot]
+      val r = Color.red(c)
+      val g = Color.green(c)
+      val b = Color.blue(c)
 
-      val haloR = l.radius * 3.4f
-      uiFillPaint.shader =
-        RadialGradient(
-          l.x,
-          l.y,
-          haloR,
-          Color.argb((135 * alpha).toInt(), Color.red(c), Color.green(c), Color.blue(c)),
-          Color.TRANSPARENT,
-          Shader.TileMode.CLAMP,
-        )
-      canvas.drawCircle(l.x, l.y, haloR, uiFillPaint)
-      uiFillPaint.shader = null
+      uiFillPaint.color = Color.argb((34 * alpha).toInt(), r, g, b)
+      canvas.drawCircle(l.x, l.y, l.radius * 3.1f, uiFillPaint)
+      uiFillPaint.color = Color.argb((68 * alpha).toInt(), r, g, b)
+      canvas.drawCircle(l.x, l.y, l.radius * 1.9f, uiFillPaint)
 
-      // Stylized floating lantern / orb body
-      uiFillPaint.color = Color.argb((220 * alpha).toInt(), Color.red(c), Color.green(c), Color.blue(c))
+      uiFillPaint.color = Color.argb((220 * alpha).toInt(), r, g, b)
       canvas.drawCircle(l.x, l.y, l.radius * 0.72f, uiFillPaint)
       uiFillPaint.color = Color.argb((240 * alpha).toInt(), 255, 250, 232)
       canvas.drawCircle(l.x, l.y + l.radius * 0.1f, l.radius * 0.36f, uiFillPaint)
     }
   }
 
-  private fun drawScreensaverClock(canvas: Canvas, width: Float, height: Float, languageCode: String) {
+  private fun drawScreensaverClock(
+    canvas: Canvas,
+    width: Float,
+    height: Float,
+    languageCode: String,
+    isLightScene: Boolean,
+  ) {
     val now = Date()
     val timeText = timeFormat.format(now)
     val dateText = if (languageCode == "en") dateFormatEn.format(now) else dateFormatVi.format(now)
 
     val baseSize = minOf(width, height)
     clockPaint.textSize = (baseSize * 0.16f).coerceIn(48f, 132f)
-    clockPaint.color = Color.argb(235, 242, 250, 247)
+    clockPaint.color =
+      if (isLightScene) Color.argb(235, 24, 58, 92) else Color.argb(235, 242, 250, 247)
     val clockY = height * 0.19f
     canvas.drawText(timeText, width * 0.5f, clockY, clockPaint)
 
     subTextPaint.textAlign = Paint.Align.CENTER
     subTextPaint.textSize = (baseSize * 0.038f).coerceIn(18f, 34f)
-    subTextPaint.color = Color.argb(190, 198, 224, 214)
+    subTextPaint.color =
+      if (isLightScene) Color.argb(200, 48, 86, 122) else Color.argb(190, 198, 224, 214)
     canvas.drawText(dateText, width * 0.5f, clockY + subTextPaint.textSize * 1.55f, subTextPaint)
     subTextPaint.textAlign = Paint.Align.LEFT
   }

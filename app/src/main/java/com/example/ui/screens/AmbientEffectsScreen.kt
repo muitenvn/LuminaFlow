@@ -45,6 +45,7 @@ fun AmbientEffectsScreen(
   onOpenFullscreen: () -> Unit,
   onApplyWallpaper: () -> Unit,
   modifier: Modifier = Modifier,
+  isPreviewActive: Boolean = true,
 ) {
   val ambientScenes =
     listOf(SceneType.WATER_RIPPLE, SceneType.PARTICLE_FIELD, SceneType.AURORA_GRADIENT)
@@ -79,6 +80,7 @@ fun AmbientEffectsScreen(
         strings = strings,
         onOpenFullscreen = onOpenFullscreen,
         modifier = Modifier.widthIn(max = 680.dp),
+        isActive = isPreviewActive,
       )
     }
 
