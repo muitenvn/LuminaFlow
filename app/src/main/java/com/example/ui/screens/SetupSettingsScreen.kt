@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PhonelinkSetup
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.AppStrings
 import com.example.ui.MainUiState
+import com.example.ui.UpdateUiStatus
 import kotlin.math.roundToInt
 
 @Composable
@@ -51,6 +53,8 @@ fun SetupSettingsScreen(
   onSpeedChange: (Float) -> Unit,
   onToggleScreensaverClock: (Boolean) -> Unit,
   onSelectLanguage: (String) -> Unit,
+  onCheckForUpdates: () -> Unit,
+  onOpenUpdateDownload: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val config = uiState.config
@@ -297,6 +301,102 @@ fun SetupSettingsScreen(
               testTag = "lang_en_button",
               modifier = Modifier.weight(1f),
             )
+          }
+        }
+      }
+    }
+
+    // Simple App Update Check Card
+    item {
+      val upd = uiState.updateState
+      val statusText =
+        when (upd.status) {
+          UpdateUiStatus.IDLE -> null
+          UpdateUiStatus.CHECKING -> strings.updateChecking
+          UpdateUiStatus.UP_TO_DATE -> strings.updateUpToDate
+          UpdateUiStatus.UPDATE_AVAILABLE ->
+            upd.updateInfo?.let { strings.updateAvailableShort(it.latestVersion) }
+          UpdateUiStatus.NO_RELEASE -> strings.updateNoRelease
+          UpdateUiStatus.ERROR -> strings.updateError
+        }
+      val statusColor =
+        when (upd.status) {
+          UpdateUiStatus.UPDATE_AVAILABLE -> MaterialTheme.colorScheme.primary
+          UpdateUiStatus.ERROR -> MaterialTheme.colorScheme.error
+          else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+
+      Surface(
+        modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+      ) {
+        Column(
+          modifier = Modifier.padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.SystemUpdate,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(20.dp),
+            )
+            Text(
+              text = strings.updateSectionTitle,
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+          }
+
+          Text(
+            text = strings.updateCurrentVersion(upd.currentVersion),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+
+          if (statusText != null) {
+            Text(
+              text = statusText,
+              style = MaterialTheme.typography.bodyMedium,
+              color = statusColor,
+            )
+          }
+
+          if (upd.status == UpdateUiStatus.UPDATE_AVAILABLE && upd.updateInfo != null) {
+            Button(
+              onClick = onOpenUpdateDownload,
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.primary,
+                  contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+              shape = RoundedCornerShape(14.dp),
+              modifier =
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_update_download_button"),
+            ) {
+              Text(text = strings.updateDownloadButton, style = MaterialTheme.typography.labelLarge)
+            }
+          } else {
+            OutlinedButton(
+              onClick = onCheckForUpdates,
+              enabled = upd.status != UpdateUiStatus.CHECKING,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+              shape = RoundedCornerShape(14.dp),
+              modifier =
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("check_updates_button"),
+            ) {
+              Text(
+                text =
+                  if (upd.status == UpdateUiStatus.CHECKING) strings.updateChecking
+                  else strings.updateCheckButton,
+                style = MaterialTheme.typography.labelLarge,
+              )
+            }
           }
         }
       }

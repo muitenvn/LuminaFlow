@@ -41,6 +41,16 @@ data class AppStrings(
   val screensaverGuide: String,
   val wallpaperIntentFallback: String,
   val screensaverIntentFallback: String,
+  val updateSectionTitle: String,
+  val updateCheckButton: String,
+  val updateChecking: String,
+  val updateUpToDate: String,
+  val updateNoRelease: String,
+  val updateError: String,
+  val updateAvailableTitle: String,
+  val updateDownloadButton: String,
+  val updateLaterButton: String,
+  val updateOpenFallback: String,
 ) {
   fun sceneTitle(scene: SceneType): String =
     when (scene) {
@@ -147,6 +157,16 @@ data class AppStrings(
     if (isEn) "Manual pick: ${seasonalEventLongTitle(event)}"
     else "Đang chọn tay: ${seasonalEventLongTitle(event)}"
 
+  fun updateCurrentVersion(version: String): String =
+    if (isEn) "Current version: $version" else "Phiên bản hiện tại: $version"
+
+  fun updateAvailableShort(version: String): String =
+    if (isEn) "New version $version is available" else "Đã có bản mới $version"
+
+  fun updateAvailableBody(currentVersion: String, latestVersion: String): String =
+    if (isEn) "A newer version ($latestVersion) is ready to download. You are currently on $currentVersion."
+    else "Đã có phiên bản mới ($latestVersion) để tải về. Bạn đang dùng $currentVersion."
+
   private val isEn: Boolean
     get() = navLiving == "Living"
 }
@@ -191,6 +211,16 @@ fun stringsFor(languageCode: String): AppStrings {
         "Opens Android Screensaver settings. Select 'LuminaFlow Screensaver' and enable it while charging or docked.",
       wallpaperIntentFallback = "Live Wallpaper picker is unavailable on this device/emulator.",
       screensaverIntentFallback = "Screensaver settings could not be opened on this device.",
+      updateSectionTitle = "App Updates",
+      updateCheckButton = "Check for updates",
+      updateChecking = "Checking for updates...",
+      updateUpToDate = "You are on the latest version",
+      updateNoRelease = "No published releases found yet",
+      updateError = "Could not check updates. Please check your connection.",
+      updateAvailableTitle = "Update available",
+      updateDownloadButton = "Download",
+      updateLaterButton = "Later",
+      updateOpenFallback = "Could not open browser for download link.",
     )
   } else {
     AppStrings(
@@ -233,6 +263,16 @@ fun stringsFor(languageCode: String): AppStrings {
         "Thiết bị hoặc trình giả lập hiện không hỗ trợ trình chọn Hình nền động.",
       screensaverIntentFallback =
         "Không thể mở mục cài đặt Màn hình chờ trên thiết bị này.",
+      updateSectionTitle = "Cập nhật ứng dụng",
+      updateCheckButton = "Kiểm tra cập nhật",
+      updateChecking = "Đang kiểm tra cập nhật...",
+      updateUpToDate = "Bạn đang dùng phiên bản mới nhất",
+      updateNoRelease = "Chưa có bản phát hành nào trên GitHub",
+      updateError = "Không kiểm tra được cập nhật. Hãy kiểm tra kết nối mạng.",
+      updateAvailableTitle = "Có bản cập nhật mới",
+      updateDownloadButton = "Tải về",
+      updateLaterButton = "Để sau",
+      updateOpenFallback = "Không thể mở trình duyệt để tải bản cập nhật.",
     )
   }
 }

@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Water
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -36,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -257,6 +260,10 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
                 onSpeedChange = viewModel::setSpeed,
                 onToggleScreensaverClock = viewModel::setShowClockInScreensaver,
                 onSelectLanguage = viewModel::setLanguage,
+                onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                onOpenUpdateDownload = {
+                  viewModel.openUpdatePage(context, strings.updateOpenFallback)
+                },
               )
           }
         }
@@ -269,6 +276,45 @@ fun LuminaStudioApp(viewModel: MainViewModel = viewModel()) {
         strings = strings,
         isScreensaverPreview = fullscreenWithClock,
         onDismiss = { showFullscreen = false },
+      )
+    }
+
+    val updateInfo = uiState.updateState.updateInfo
+    if (uiState.updateState.showDialog && updateInfo != null) {
+      AlertDialog(
+        onDismissRequest = viewModel::dismissUpdateDialog,
+        title = {
+          Text(
+            text = strings.updateAvailableTitle,
+            style = MaterialTheme.typography.titleLarge,
+          )
+        },
+        text = {
+          Text(
+            text =
+              strings.updateAvailableBody(
+                currentVersion = updateInfo.currentVersion,
+                latestVersion = updateInfo.latestVersion,
+              ),
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        },
+        confirmButton = {
+          Button(
+            onClick = { viewModel.openUpdatePage(context, strings.updateOpenFallback) },
+            modifier = Modifier.testTag("update_dialog_download_button"),
+          ) {
+            Text(text = strings.updateDownloadButton)
+          }
+        },
+        dismissButton = {
+          TextButton(
+            onClick = viewModel::dismissUpdateDialog,
+            modifier = Modifier.testTag("update_dialog_later_button"),
+          ) {
+            Text(text = strings.updateLaterButton)
+          }
+        },
       )
     }
   }
