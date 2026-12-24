@@ -155,6 +155,7 @@ internal class AmbientEffectsRenderer {
           cachedOceanShader = it
         }
       }
+    fillPaint.alpha = 255
     fillPaint.shader = oceanShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
@@ -244,6 +245,7 @@ internal class AmbientEffectsRenderer {
     ripples: List<WaterRipple>,
   ) {
     val pal = config.palette
+    fillPaint.alpha = 255
     fillPaint.shader = getOrBuildBgShader(pal, width, height, diagonal = true)
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
@@ -323,6 +325,7 @@ internal class AmbientEffectsRenderer {
     ripples: List<WaterRipple>,
   ) {
     val pal = config.palette
+    fillPaint.alpha = 255
     fillPaint.shader = getOrBuildBgShader(pal, width, height, diagonal = false)
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null

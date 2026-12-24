@@ -1044,7 +1044,8 @@ internal class KoiPondRenderer {
   ) {
     ensureCachedShaders(width, height, palette)
 
-    // 1. Even, luminous Japanese garden pond water bed gradient
+    // 1. Even, luminous Japanese garden pond water bed gradient (always full opacity!)
+    fillPaint.alpha = 255
     fillPaint.shader = cachedBgShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
 
@@ -1843,6 +1844,7 @@ internal class KoiPondRenderer {
     if (cachedPadUnitShader != null) {
       canvas.save()
       canvas.scale(r, r)
+      fillPaint.alpha = 255
       fillPaint.shader = cachedPadUnitShader
       canvas.drawRect(-1.15f, -1.15f, 1.15f, 1.15f, fillPaint)
       fillPaint.shader = null

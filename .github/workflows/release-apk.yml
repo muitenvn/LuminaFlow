@@ -45,7 +45,10 @@ jobs:
           else
             TAG="v1.0.${{ github.run_number }}"
           fi
+          VERSION_NAME="${TAG#v}"
+          VERSION_NAME="${VERSION_NAME#V}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Accept Android SDK licenses
         shell: bash
@@ -65,6 +68,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           mkdir -p dist
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then

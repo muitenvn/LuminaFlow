@@ -1448,6 +1448,7 @@ internal class IceSkatingRenderer {
           Shader.TileMode.CLAMP,
         )
     }
+    fillPaint.alpha = 255
     fillPaint.shader = cachedIceShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null

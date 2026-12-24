@@ -116,6 +116,7 @@ internal class RainyStrollRenderer {
     }
 
     // 1. Luminous twilight cobalt-to-sunset-amber sky
+    fillPaint.alpha = 255
     fillPaint.shader = cachedSkyShader
     canvas.drawRect(0f, 0f, width, horizonY + 24f, fillPaint)
     fillPaint.shader = null
@@ -130,6 +131,7 @@ internal class RainyStrollRenderer {
     }
 
     // Soft glowing crescent moon in twilight blue sky
+    fillPaint.alpha = 255
     fillPaint.shader = cachedMoonShader
     canvas.drawCircle(moonX, moonY, moonR * 2.8f, fillPaint)
     fillPaint.shader = null
@@ -254,6 +256,7 @@ internal class RainyStrollRenderer {
     val groundH = height - horizonY
 
     // Wet slate-blue stone promenade (cached shader)
+    fillPaint.alpha = 255
     fillPaint.shader = cachedBoulevardShader
     canvas.drawRect(0f, horizonY, width, height, fillPaint)
     fillPaint.shader = null
@@ -274,6 +277,7 @@ internal class RainyStrollRenderer {
     }
 
     // Ocean-blue reflective water sheen along promenade edge (cached shader)
+    fillPaint.alpha = 255
     fillPaint.shader = cachedWaterSheenShader
     canvas.drawRect(0f, horizonY - 12f, width, horizonY + groundH * 0.25f, fillPaint)
     fillPaint.shader = null

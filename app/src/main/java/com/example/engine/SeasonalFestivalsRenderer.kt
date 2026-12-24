@@ -772,6 +772,7 @@ internal class SeasonalFestivalsRenderer {
 
   fun draw(canvas: Canvas, width: Float, height: Float, timeSec: Float, event: SeasonalEvent) {
     ensureBgShader(width, height, event)
+    fillPaint.alpha = 255
     fillPaint.shader = cachedBgShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null

@@ -503,6 +503,7 @@ internal class LivingWorldRenderer {
       cachedPondH = height
       cachedPondPalette = palette
     }
+    fillPaint.alpha = 255
     fillPaint.shader = cachedPondShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
     fillPaint.shader = null
@@ -904,6 +905,7 @@ internal class LivingWorldRenderer {
       cachedSkyH = height
       cachedSkyPalette = palette
     }
+    fillPaint.alpha = 255
     fillPaint.shader = cachedSkyShader
     canvas.drawRect(0f, 0f, width, height, fillPaint)
 

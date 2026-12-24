@@ -29,7 +29,7 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
 
   private val rng = Random(2026)
   private var timeSec = 0f
-  private var parallaxOffsetX = 0f
+  private var parallaxOffsetX = 0.5f
   private var activePointerX = -1f
   private var activePointerY = -1f
   private var pointerHoldTimer = 0f
@@ -209,7 +209,11 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
 
     val shiftX = (parallaxOffsetX - 0.5f) * -28f
     canvas.save()
-    canvas.translate(shiftX, 0f)
+    if (shiftX != 0f) {
+      val overscan = (width + 36f) / width
+      canvas.scale(overscan, overscan, width * 0.5f, height * 0.5f)
+      canvas.translate(shiftX, 0f)
+    }
 
     val activeEvent =
       if (config.scene == SceneType.SEASONAL_EVENT) {
