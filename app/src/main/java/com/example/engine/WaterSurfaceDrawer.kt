@@ -45,35 +45,47 @@ internal object WaterSurfaceDrawer {
 
     ringRect.set(ripple.x - r, ripple.y - r, ripple.x + r, ripple.y + r)
 
-    // 1. Soft dark wave trough band (refraction shadow on the lower-right side)
-    strokePaint.color = Color.argb((fade * 58).toInt().coerceIn(0, 95), 3, 22, 44)
-    strokePaint.strokeWidth = baseStroke * 2.1f
-    canvas.drawArc(ringRect, sunAngle + 150f, 165f, false, strokePaint)
-
-    // 2. Wide soft translucent water-swell ring
-    strokePaint.color = Color.argb((fade * 48).toInt().coerceIn(0, 82), cr, cg, cb)
-    strokePaint.strokeWidth = baseStroke * 2.4f
+    // 1. Wide soft translucent water-swell band (gives liquid volume)
+    strokePaint.color = Color.argb((fade * 34).toInt().coerceIn(0, 62), cr, cg, cb)
+    strokePaint.strokeWidth = baseStroke * 4.2f
     canvas.drawOval(ringRect, strokePaint)
 
-    // 3. Directional sunlit specular crest crescent (top-left light source)
-    strokePaint.color = Color.argb((fade * 140).toInt().coerceIn(0, 185), cr, cg, cb)
+    // 2. Soft dark wave trough band (refraction shadow opposite the top-left light source)
+    strokePaint.color = Color.argb((fade * 52).toInt().coerceIn(0, 86), 2, 18, 28)
+    strokePaint.strokeWidth = baseStroke * 2.4f
+    canvas.drawArc(ringRect, sunAngle + 148f, 168f, false, strokePaint)
+
+    // 3. Primary luminous water-crest ring
+    strokePaint.color = Color.argb((fade * 46).toInt().coerceIn(0, 78), cr, cg, cb)
+    strokePaint.strokeWidth = baseStroke * 2.2f
+    canvas.drawOval(ringRect, strokePaint)
+
+    // 4. Directional sunlit specular crest crescent (top-left light source)
+    strokePaint.color = Color.argb((fade * 136).toInt().coerceIn(0, 178), cr, cg, cb)
     strokePaint.strokeWidth = baseStroke * 1.15f
-    canvas.drawArc(ringRect, sunAngle - 20f, 170f, false, strokePaint)
+    canvas.drawArc(ringRect, sunAngle - 22f, 172f, false, strokePaint)
 
-    strokePaint.color = Color.argb((fade * 180).toInt().coerceIn(0, 215), 228, 249, 255)
-    strokePaint.strokeWidth = (baseStroke * 0.72f).coerceAtLeast(1.1f)
-    canvas.drawArc(ringRect, sunAngle + 8f, 110f, false, strokePaint)
+    strokePaint.color = Color.argb((fade * 176).toInt().coerceIn(0, 212), 236, 252, 250)
+    strokePaint.strokeWidth = (baseStroke * 0.68f).coerceAtLeast(1.05f)
+    canvas.drawArc(ringRect, sunAngle + 6f, 114f, false, strokePaint)
 
-    // 4. Secondary trailing inner wavelet crescent
-    if (r > 22f) {
-      val innerR = r * 0.64f
+    // 5. Secondary & tertiary trailing harmonic wavelets
+    if (r > 20f) {
+      val innerR = r * 0.66f
       ringRect.set(ripple.x - innerR, ripple.y - innerR, ripple.x + innerR, ripple.y + innerR)
-      strokePaint.color = Color.argb((fade * 74).toInt().coerceIn(0, 110), cr, cg, cb)
-      strokePaint.strokeWidth = (baseStroke * 0.62f).coerceAtLeast(1.0f)
-      canvas.drawArc(ringRect, sunAngle + 16f, 130f, false, strokePaint)
+      strokePaint.color = Color.argb((fade * 66).toInt().coerceIn(0, 102), cr, cg, cb)
+      strokePaint.strokeWidth = (baseStroke * 0.68f).coerceAtLeast(1.0f)
+      canvas.drawArc(ringRect, sunAngle + 14f, 138f, false, strokePaint)
 
-      strokePaint.color = Color.argb((fade * 46).toInt().coerceIn(0, 76), 220, 248, 255)
-      canvas.drawArc(ringRect, sunAngle + 190f, 80f, false, strokePaint)
+      strokePaint.color = Color.argb((fade * 38).toInt().coerceIn(0, 68), 228, 250, 248)
+      canvas.drawArc(ringRect, sunAngle + 188f, 92f, false, strokePaint)
+    }
+    if (r > 52f) {
+      val innerR2 = r * 0.40f
+      ringRect.set(ripple.x - innerR2, ripple.y - innerR2, ripple.x + innerR2, ripple.y + innerR2)
+      strokePaint.color = Color.argb((fade * 40).toInt().coerceIn(0, 66), cr, cg, cb)
+      strokePaint.strokeWidth = (baseStroke * 0.48f).coerceAtLeast(0.85f)
+      canvas.drawArc(ringRect, sunAngle - 10f, 120f, false, strokePaint)
     }
 
     canvas.restore()

@@ -76,6 +76,15 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
 
     val intensity = config.touchIntensity
 
+    if (config.scene == SceneType.KOI_POND) {
+      spawnRipplePair(x, y, config.speed * 0.72f, intensity)
+      livingRenderer.onKoiTap(x, y, config.touchStyle, intensity, ripples)
+      if (config.touchStyle == TouchInteractionStyle.FLOATING_LANTERN) {
+        spawnLantern(x, y, intensity * 0.9f)
+      }
+      return
+    }
+
     when (config.touchStyle) {
       TouchInteractionStyle.RIPPLE_BLOOM -> {
         spawnRipplePair(x, y, config.speed, intensity)
@@ -115,6 +124,14 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     }
 
     val intensity = config.touchIntensity
+
+    if (config.scene == SceneType.KOI_POND) {
+      livingRenderer.onKoiDrag(x, y, config.touchStyle, intensity, ripples)
+      if (config.touchStyle == TouchInteractionStyle.FLOATING_LANTERN && rng.nextFloat() < 0.08f) {
+        spawnLantern(x, y, intensity * 0.8f)
+      }
+      return
+    }
 
     livingRenderer.onDrag(x, y, config.touchStyle)
     ambientRenderer.onTapOrDrag(x, y)
@@ -231,8 +248,12 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
       }
     }
 
-    // Draw interactive touch/swipe magic above the scene
-    if (config.scene != SceneType.SEASONAL_EVENT) {
+    // Draw interactive touch/swipe magic above the scene (Koi Pond handles its own organic water magic + optional warm lanterns)
+    if (config.scene == SceneType.KOI_POND) {
+      if (lanterns.isNotEmpty()) {
+        drawFloatingLanternsOnly(canvas, config.palette)
+      }
+    } else if (config.scene != SceneType.SEASONAL_EVENT) {
       drawInteractiveMagic(canvas, config.palette, config.touchStyle)
     }
 
@@ -471,6 +492,11 @@ class LivingSceneEngine(private val isScreensaverMode: Boolean = false) {
     }
 
     // 4. Floating Lanterns / Large Glowing Fireflies (zero shader allocations per frame)
+    drawFloatingLanternsOnly(canvas, palette)
+  }
+
+  private fun drawFloatingLanternsOnly(canvas: Canvas, palette: ColorPalettePreset) {
+    val colors = intArrayOf(palette.primaryHex.toInt(), palette.secondaryHex.toInt(), palette.accentHex.toInt())
     for (l in lanterns) {
       val fadeIn = (l.age / 0.25f).coerceIn(0f, 1f)
       val fadeOut = ((l.maxAge - l.age) / 0.8f).coerceIn(0f, 1f)

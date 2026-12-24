@@ -45,6 +45,7 @@ internal class LivingWorldRenderer {
   private val creatures = mutableListOf<SkyCreature>()
   private val skySparkles = mutableListOf<SkySparkle>()
   private val walkers = mutableListOf<WalkerPerson>()
+  private val koiPondRenderer = KoiPondRenderer()
   private val rainyStrollRenderer = RainyStrollRenderer()
   private val iceSkatingRenderer = IceSkatingRenderer()
   private val seasonalFestivalsRenderer = SeasonalFestivalsRenderer()
@@ -78,6 +79,7 @@ internal class LivingWorldRenderer {
     val needDensity = kotlin.math.abs(lastDensity - density) > 0.15f
     if (!needResize && !needDensity && kois.isNotEmpty()) return
 
+    koiPondRenderer.ensurePopulated(width, height, density)
     iceSkatingRenderer.ensurePopulated(width, height, density)
     seasonalFestivalsRenderer.ensurePopulated(width, height, density)
 
@@ -337,6 +339,26 @@ internal class LivingWorldRenderer {
     }
   }
 
+  fun onKoiTap(
+    x: Float,
+    y: Float,
+    style: TouchInteractionStyle,
+    intensity: Float,
+    ripples: MutableList<WaterRipple>,
+  ) {
+    koiPondRenderer.onTap(x, y, style, intensity, ripples)
+  }
+
+  fun onKoiDrag(
+    x: Float,
+    y: Float,
+    style: TouchInteractionStyle,
+    intensity: Float,
+    ripples: MutableList<WaterRipple>,
+  ) {
+    koiPondRenderer.onDrag(x, y, style, intensity, ripples)
+  }
+
   fun onSeasonalTap(
     x: Float,
     y: Float,
@@ -374,6 +396,8 @@ internal class LivingWorldRenderer {
     config: WallpaperConfig,
     ripples: MutableList<WaterRipple>,
   ) {
+    koiPondRenderer.update(dt, width, height, config, ripples)
+    return
     val speedMul = config.speed
     for (pad in lilyPads) {
       pad.driftPhase += dt * 0.48f * speedMul
@@ -455,6 +479,8 @@ internal class LivingWorldRenderer {
     palette: ColorPalettePreset,
     ripples: List<WaterRipple>,
   ) {
+    koiPondRenderer.draw(canvas, width, height, timeSec, palette, ripples)
+    return
     val secondary = palette.secondaryHex.toInt()
     val accent = palette.accentHex.toInt()
 
